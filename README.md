@@ -1,0 +1,80 @@
+# APEX — Trackforge 1.1
+
+Open **[dist/index.html](dist/index.html)** in a WebGL 2 browser. The standalone game includes the vehicle models, scenery, fonts, code and sound synthesis. It runs offline. Click or press a key to enable audio. For a first lap, choose **Play → Quick race**.
+
+## Driving
+
+| Action | Keyboard | Standard gamepad |
+| --- | --- | --- |
+| Accelerate | W or ↑ | RT |
+| Brake, then hold for reverse | S or ↓ | LT |
+| Steer | A / D or ← / → | Left stick or D-pad |
+| Handbrake | Space | A |
+| Nitro while accelerating | Either Shift | B |
+| Change camera | C | X |
+| Recover on track | R | Y |
+| Pause | Esc or P | Start |
+
+Use the arrows and Enter to navigate the main menu. On touchscreens, the driving controls appear along the bottom. For the editor, a mouse and keyboard are recommended.
+
+For a drift, turn into a corner at speed and briefly pull the handbrake. Release it and use the accelerator to hold the slide. Steer against the rotation and ease off the throttle to straighten up. The chase camera follows part of the slide and the HUD shows the slip angle. Wet asphalt and gravel have less grip.
+
+Hold **Shift + W** or **B + RT** on a straight to use nitro. The blue **N₂O** touch control also applies the throttle. Each start gives you one tank, initially four seconds. Braking, drifting with the handbrake, leaving the ground or releasing the throttle interrupts the boost. Recovery and new laps do not refill it.
+
+- **Play** includes Quick Race, three-lap Time Trial and unlimited Free Drive.
+- **Career** has five events. Win Summit Sprint to unlock the Vortex RS. Each first-place finish opens the next race.
+- **Garage** lets you drag to rotate the car, paint the body and rims, install upgrades and repair damage. Browsing an unlocked car selects it.
+- **Custom Race** lets you choose any built-in or saved circuit, up to seven rivals, difficulty, weather, lighting and laps.
+- **Settings** includes graphics quality, driver name, units, camera, audio and an optional 12-minute day and night cycle.
+
+## Upgrades and repairs
+
+Open **Garage → Upgrades** to see how each purchase changes the car. Select a row to install the next of three stages. Prices are in race credits. Each car has its own parts and damage. When you open your existing save, the previous performance kit becomes an engine upgrade of the same stage.
+
+| Part | Effect |
+| --- | --- |
+| Engine | More acceleration and a higher top speed |
+| Turbo | More thrust as speed builds and a higher top speed |
+| Tires | Higher traction limit, more cornering and braking grip |
+| Gearbox | Shorter shifts and improved launch |
+| Brakes | Stronger braking within the available tire grip |
+| Suspension | Quicker steering response and reduced body roll |
+| Nitro | An extra 1.5 seconds per stage, up to 8.5 seconds |
+
+Garage figures assume dry pavement and a healthy car. High power can exceed the grip of standard tires, especially on wet roads.
+
+Hard hits deform the body and can damage the engine, tires and suspension. The direction and closing speed at contact determine the damage. Engine wear reduces power, damaged tires lose grip and a bent suspension makes the car less stable. The worst affected part appears on the HUD. Pause to check damage and the full repair estimate.
+
+Damage persists through recovery, restarts, quitting and reloading, including in Free Drive. **Trackforge → Test drive** starts with a healthy copy and leaves the garage car untouched. Test sessions can be restarted freely.
+
+At **85% bodywork damage** or **70% damage to any mechanical component**, the car enters limp mode. Nitro cuts out and power is limited to about 65 km/h on level ground. Loop approaches temporarily allow extra power so you can finish. You can finish the current event or choose **Retire & repair**. To start another event with the same car, fix the marked parts under **Garage → Repairs**. You can also switch cars. **Repair all** covers every damaged part. If all unlocked cars are immobilized and you cannot afford the required repairs, emergency service spends the remaining credits, even zero, to reduce critical damage to 40%.
+
+## Build and share a track
+
+1. Open **Trackforge**. Start from the editable example, choose **New** for a blank layout or choose a template from **Library**.
+2. Select **Draw → Extend**. Click at least three points. The road closes automatically. Orange shows the new section and green shows the return to node 1. Keep clicking to extend the road. Press Enter, choose **Finish drawing** or click node 1 to switch to Move. Use **Draw → Insert** to split an existing section.
+3. Select **Move** and drag the white markers. Select a node to adjust the outgoing section, its corner shape, elevation and width. **Set start & finish** moves the timed line and grid. The start marker is green.
+4. **World** controls the environment, terrain, auto scenery, time, weather, surface, barriers and default width. **Objects** adds props and timing gates. Checkpoints follow the road when you drag a node or change elevation. Use Rotate or Scale and drag horizontally. You can also use the property sliders.
+5. Scroll to zoom around the cursor, right-drag to pan and Shift-drag to orbit. The toolbar also has zoom buttons. Press F to fit the course or G to toggle the five-metre grid. Use Ctrl+Z and Ctrl+Y for undo and redo, Ctrl+D to duplicate and Delete to remove.
+6. Follow the validation message at the bottom. For a bridge crossing, raise one route by at least five metres and allow room for the approaches. For a vertical loop, choose two level nodes at least 240 m apart. Try **Library → Orbit Raceway**, press **Test drive**, and hold the accelerator through the loop.
+7. Press **Esc → Return to Trackforge** during testing. The layout and edit history are preserved. Save with Ctrl+S or **Save**. Saved circuits appear in Custom Race.
+8. Use **Library → Export JSON** to share a track. The recipient can **Import JSON** and then **Save**. Driver progress and circuits are kept in the current browser profile. Moving the HTML file or clearing browser data can change access to those saves. Keep JSON backups of your circuits.
+
+## Build and verify
+
+Use Node.js with npm. From this folder, run `npm ci`, then `npm run dev` for the Vite development server or `npm run build` for the standalone HTML. The production build embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
+
+- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, profile migration, the Blender meshes, circuit editing, timing, validation and JSON round trips.
+- `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
+- `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default.
+
+## Art sources
+
+Blender 5.3 created the original assets. The three editable vehicles and environment kit are in `art`. The six editable circuit projects and matching GLBs are in `art/circuits`. Cars and trackside objects are loaded as GLBs in the game. The road surface, structures that follow it and terrain are generated from the same course data used by the editor and simulation. The circuit exports serve as editable DCC assets and do not have to load during a race.
+
+Run Blender in background mode with `--python art/cars.py` or `--python art/world.py` to rebuild the vehicle or scenery libraries. Run `npm run art` to rebuild and validate all six circuit exports. Set the BLENDER environment variable if Blender is installed elsewhere.
+
+## Scope
+
+This is a single-player browser game. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props.
+

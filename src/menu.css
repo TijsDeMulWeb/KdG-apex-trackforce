@@ -1,0 +1,403 @@
+.pane .group {
+  display: grid;
+  gap: 0.22em;
+}
+.pane .row {
+  padding: 0.25em 0;
+  min-height: 2.55em;
+}
+.pane .row select,
+.pane .row input:not([type='range']) {
+  background: #121822ca;
+  border-color: #fff4;
+}
+.pane .row input[type='range'] {
+  margin: 1em 0;
+}
+.pane .rule {
+  height: 1px;
+  flex-shrink: 0;
+  background: #ffffff38;
+  margin: 0.45em 0;
+}
+.pane .choice {
+  padding: 1.04em 1.28em;
+  justify-content: flex-start;
+  gap: 1.12em;
+  background: linear-gradient(90deg, #222832e8, #25293699);
+  border-left: 3px solid #ffffff3b;
+  text-align: left;
+}
+.choice div {
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.46em;
+}
+.choice svg:first-child {
+  width: 1.8em;
+  height: 1.8em;
+}
+.choice span {
+  display: block;
+  font-size: 0.92em;
+  color: #e3e7ed;
+  font-weight: 500;
+}
+.choice b {
+  font: italic 800 2em var(--heading);
+  color: #e2e8ef;
+}
+.pane .choice.lead {
+  border-color: var(--accent);
+  background: linear-gradient(105deg, #ff4b11, #ee511cdd);
+}
+.choice.lead span,
+.choice.lead b {
+  color: white;
+}
+.pane .choice:hover:enabled,
+.pane .choice:focus-visible {
+  background: linear-gradient(90deg, #e94410, #ff6d2d);
+  border-color: #ff9a61;
+}
+.pane .choice:disabled {
+  opacity: 0.63;
+}
+.events .pane > small {
+  margin-bottom: 0.67em;
+}
+.events .pane > .row {
+  margin-top: 0.4em;
+}
+.career .pane {
+  top: 16%;
+  max-height: 80%;
+}
+.career .choice {
+  padding: 0.76em 1.1em;
+}
+.career .choice h3 {
+  font-size: 1.49em;
+}
+.career .pane > p {
+  margin-top: 0.38em;
+}
+.coursecard {
+  display: flex;
+  gap: 1.35em;
+  align-items: center;
+  padding: 0.5em 0 0.76em;
+  border-block: 1px solid #fff4;
+}
+.coursecard h2 {
+  margin: 0.19em 0;
+  font-size: 2.1em;
+  overflow-wrap: anywhere;
+}
+.coursecard svg {
+  width: 7.8em;
+  max-height: 8em;
+  flex-shrink: 0;
+}
+.setup .pane {
+  top: 15.8%;
+  max-height: 81%;
+  gap: 1em;
+}
+.garselect,
+.specs,
+.swatches,
+.control-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.62em;
+}
+.garselect {
+  justify-content: space-between;
+  text-align: center;
+}
+.garselect h2 {
+  font-size: 3.24em;
+  margin-top: 0.06em;
+}
+.specs {
+  margin: 0.58em 0 0.2em;
+  justify-content: space-evenly;
+}
+.specs > div:not(:first-child) {
+  border-left: 1px solid var(--edge);
+  padding-left: 1.6em;
+}
+.specs b {
+  font: 700 2.2em var(--digits);
+}
+.swatches {
+  margin: 0.1em 0 0.84em 0.2em;
+  gap: 0.76em;
+}
+.swatches button {
+  border-radius: 50%;
+  background: var(--sw);
+  width: 2.37em;
+  height: 2.37em;
+  border: 1px solid #ffffff40;
+  box-shadow:
+    inset 0 4px 8px #fff3,
+    inset 0 -7px 7px #0003;
+}
+.swatches button svg {
+  filter: drop-shadow(0 1px 3px #000);
+  stroke-width: 3;
+}
+.swatches button:hover,
+.swatches .picked {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.garage .pane,
+.settings .pane {
+  gap: 0.93em;
+  top: 17%;
+  max-height: 79%;
+}
+.garage .pane {
+  gap: 0.72em;
+  top: 15.5%;
+  max-height: 81.5%;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+.garage .pane > * {
+  flex-shrink: 0;
+}
+.garage .garselect h2 {
+  font-size: 2.86em;
+}
+.shop-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.24fr 1.1fr;
+  background: #101725d4;
+  margin: 0.25em 0;
+  border-bottom: 1px solid #ffffff36;
+}
+.shop-tabs button {
+  border-bottom: 3px solid transparent;
+  padding: 0.82em 0;
+  font-weight: 700;
+  font-size: 0.92em;
+  color: #cfd9e6;
+}
+.shop-tabs button[aria-pressed='true'] {
+  color: white;
+  border-color: var(--accent);
+  background: linear-gradient(transparent, #f550192f);
+}
+.shop-tabs .alert svg {
+  color: #ff7748;
+}
+.job-list {
+  display: grid;
+  gap: 0.22em;
+}
+.job {
+  --job-accent: #ff7748;
+  color: #fff;
+  border-left: 2px solid #ffffff2e;
+  background: linear-gradient(98deg, #1b2431ec, #222a38c9);
+  padding: 0.5em 0.9em;
+  gap: 0.85em;
+  text-align: left;
+  min-height: 3.47em;
+}
+.job.nitro {
+  --job-accent: #61d5ff;
+  background: linear-gradient(100deg, #123456e8, #142d49cf);
+}
+.job.nitro svg {
+  color: #6ed8ff;
+}
+.job .product {
+  margin-right: auto;
+  line-height: 1.04;
+}
+.job .product span {
+  display: block;
+  color: #c5cfdf;
+  font-weight: 500;
+  margin-top: 0.24em;
+  font-size: 0.81em;
+}
+.job .product b {
+  font-weight: 700;
+}
+.stages {
+  display: flex;
+  gap: 0.15em;
+  transform: skewX(-15deg);
+}
+.stages i {
+  width: 0.56em;
+  height: 0.8em;
+  background: #ffffff3d;
+}
+.stages .fitted {
+  background: var(--job-accent);
+}
+.job .quote {
+  min-width: 5.2em;
+  text-align: right;
+  font: 700 1.13em var(--digits);
+}
+.job .quote .credit {
+  font-size: 0.62em;
+  vertical-align: 0.13em;
+}
+.job .short {
+  color: #ffb89a;
+}
+.job:enabled:hover,
+.job:focus-visible,
+.shop-tabs button:hover {
+  background: #354054ec;
+  border-color: var(--job-accent, var(--accent));
+  color: white;
+}
+.job:disabled {
+  opacity: 0.78;
+}
+.job .good,
+.health {
+  color: #83f4c3;
+}
+.job.service {
+  min-height: 4.25em;
+}
+.wear {
+  width: 4em;
+  text-align: right;
+  font: 700 1.1em var(--digits);
+}
+.wear i {
+  display: block;
+  margin-top: 0.15em;
+  height: 0.28em;
+  background: linear-gradient(to right, #ffa15c var(--wear), #ffffff33 var(--wear));
+}
+.service.urgent {
+  border-color: var(--accent);
+  background: linear-gradient(100deg, #7f311fbe, #351e1cdd);
+}
+.health {
+  display: flex;
+  align-items: center;
+  gap: 0.64em;
+  min-height: 2em;
+}
+.health.urgent,
+.job.urgent .product span {
+  color: #ff976e;
+}
+.shop-note {
+  font-size: 0.88em;
+  line-height: 1.3;
+}
+.garage .pane .primary {
+  margin-top: 0.18em;
+}
+.garage .btn .credit {
+  font-size: 0.82em;
+}
+.orbit-tip {
+  position: absolute;
+  bottom: 6%;
+  right: 5%;
+  color: white;
+  text-shadow: 0 2px 6px black;
+}
+.control-list h3 {
+  font-size: 1.38em;
+  margin-bottom: 0.6em;
+}
+.control-list h3 svg {
+  height: 1em;
+  width: 1em;
+}
+.control-list p {
+  margin-bottom: 1em;
+}
+@media (min-aspect-ratio: 7/6) and (max-width: 1260px) {
+  .pane {
+    min-width: 355px;
+  }
+}
+@media (max-height: 700px) and (min-aspect-ratio: 7/6) {
+  .pane {
+    font-size: clamp(10.2px, 1.92vh, 14px);
+  }
+  .pane .group {
+    gap: 0;
+  }
+  .pane .choice {
+    padding-block: 0.8em;
+  }
+  .pane .row {
+    min-height: 2.1em;
+  }
+  .pane .row select {
+    padding-block: 0.4em;
+  }
+  .swatches button {
+    width: 2em;
+    height: 2em;
+  }
+}
+@media (max-aspect-ratio: 7/6) {
+  .garage .pane {
+    top: 47%;
+    max-height: 50%;
+    gap: 0.63em;
+  }
+  .job.service {
+    min-height: 3.48em;
+  }
+  .garage .health {
+    min-height: 1.55em;
+  }
+  .garage .pane:has(.job.service) {
+    gap: 0.49em;
+  }
+  .job {
+    padding: 0.52em 0.65em;
+    gap: 0.6em;
+  }
+  .garage .garselect h2 {
+    font-size: 2.45em;
+  }
+  .garage .shop-tabs {
+    position: sticky;
+    top: 0;
+    background: #131c28;
+    z-index: 2;
+  }
+  .garage .shade {
+    background: linear-gradient(#05070c77, transparent 22%, transparent 32%, #0b111cfa 46%);
+  }
+  .garage .orbit-tip {
+    bottom: 57%;
+  }
+  .sub:not(.garage) .pane {
+    top: 14%;
+    max-height: 82%;
+  }
+  .sub .account .driver {
+    display: none;
+  }
+  .sub .account .funds {
+    display: flex;
+    border: none;
+  }
+  .sub .account .sound {
+    display: none;
+  }
+}

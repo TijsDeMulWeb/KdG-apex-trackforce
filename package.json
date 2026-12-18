@@ -1,0 +1,31 @@
+{
+  "name": "apex-trackforge",
+  "version": "1.1.0",
+  "description": "Standalone Three.js circuit racing and Trackforge editor",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node pack.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/editor.mjs && node tests/workshop.mjs && node tests/touch.mjs && node tests/finish.mjs",
+    "art": "tsx art/circuits/build.ts",
+    "format": "prettier --write src tests pack.mjs vite.config.ts tsconfig.json"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "lucide": "^1.92.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true
+}

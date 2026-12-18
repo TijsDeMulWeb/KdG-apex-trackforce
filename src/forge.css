@@ -1,0 +1,365 @@
+.forge {
+  --fh: 4.7em;
+  --fg: rgba(13, 17, 23, 0.94);
+  font-size: clamp(12px, 0.99vw, 21px);
+}
+.forge header,
+.forge footer,
+.toolrail,
+.inspector,
+.maptools {
+  position: absolute;
+  background: var(--fg);
+  box-shadow: 0 6px 26px #0002;
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--edge);
+}
+.forge header,
+.forge footer,
+.flex,
+.maptools {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+.flex > * {
+  flex: 1;
+}
+.flex > .ib {
+  flex: none;
+}
+.forge header {
+  inset: 0 0 auto;
+  height: var(--fh);
+  padding: 0 1.45em;
+  gap: 1em;
+}
+.forge header h3 {
+  margin-right: 0.5em;
+}
+.forge header input {
+  width: min(17vw, 17em);
+  background: #06090e88;
+  border: 1px solid #ffffff20;
+}
+#forge-state {
+  color: #ff9a67;
+  letter-spacing: 0.06em;
+}
+#forge-state:empty {
+  display: none;
+}
+#forge-tip {
+  position: absolute;
+  pointer-events: none;
+  padding: 0.55em 0.8em;
+  background: #0c111bef;
+  border-left: 3px solid #65f7c5;
+  box-shadow: 0 3px 12px #070d1166;
+  font-size: 0.95em;
+  border-radius: 2px;
+}
+#forge-tip.warn {
+  border-color: var(--accent);
+}
+.forge .legend {
+  display: flex;
+  gap: 1.15em;
+  font-size: 0.95em;
+}
+.forge .legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+}
+.forge .legend span::before {
+  content: '';
+  width: 0.69em;
+  height: 0.69em;
+  background: white;
+  border-radius: 50%;
+}
+.forge .legend span:first-child::before {
+  background: #1af6b0;
+}
+.forge .legend span:last-child::before {
+  background: #55ccff;
+}
+.forge header .file-actions {
+  margin-left: auto;
+}
+.forge header .btn:not(.primary),
+.inspector .btn {
+  min-height: 2.7em;
+  padding: 0.6em 1em;
+}
+.forge footer {
+  inset: auto 0 0;
+  justify-content: space-between;
+  font-size: 0.95em;
+  padding: 0.9em 1.4em;
+}
+.forge footer span.hint {
+  color: #b4bdcb;
+}
+#forge-status .bad,
+#forge-status .good {
+  margin-left: 1.6em;
+}
+#forge-status .bad button {
+  vertical-align: middle;
+  margin-left: 0.75em;
+  color: white;
+  text-decoration: underline;
+}
+#forge-status:has(.bad) + .hint {
+  display: none;
+}
+.bad {
+  color: #ffb574;
+}
+.good {
+  color: #65f7c5;
+}
+.toolrail,
+.inspector,
+.maptools {
+  border-radius: 5px;
+  top: calc(var(--fh) + 1.25em);
+}
+.toolrail,
+.inspector {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--fh) - 6em);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.toolrail {
+  left: 1.25em;
+  gap: 0.33em;
+  padding: 0.47em;
+}
+.tool {
+  flex-direction: column;
+  gap: 0.42em;
+  font-size: 0.89em;
+  height: 5.5em;
+  width: 5.3em;
+  flex-shrink: 0;
+  border-radius: 0.2em;
+  color: #d4d8de;
+}
+.tool svg {
+  width: 1.64em;
+  height: 1.64em;
+}
+.tool.active,
+.forge .btn.active,
+.forge .ib.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.tool:hover:not(.active) {
+  background: #ffffff1a;
+}
+.inspector {
+  right: 1.25em;
+  width: min(22em, 27vw);
+  padding: 1.3em;
+  gap: 1em;
+}
+.inspector hr {
+  width: 100%;
+  margin: 0.12em 0;
+  height: 1px;
+  border: none;
+  background: #ffffff25;
+}
+.inspector .row {
+  padding: 0;
+}
+.inspector .row select {
+  font-size: 0.92em;
+  padding: 0.47em;
+}
+.inspector h3 {
+  font-size: 1.88em;
+}
+.inspector p {
+  font-size: 0.96em;
+}
+.inspector .meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.74em;
+}
+.meter output {
+  font-family: var(--digits);
+  font-size: 1.1em;
+  color: #ff8557;
+}
+.inspector .meter input {
+  width: 100%;
+  grid-column: span 2;
+  margin: 0.1em 0 0.45em;
+}
+.inspector [data-action='finish'] {
+  color: #65f7c5;
+  border-color: #65f7c556;
+  background: #65f7c50e;
+}
+.forge .draw-modes button {
+  padding-inline: 0.45em;
+}
+.assetgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4em;
+}
+.inspector .assetgrid .btn {
+  padding: 0.53em;
+}
+.maptools {
+  left: 8.1em;
+  padding: 0.47em;
+}
+.maptools .ib {
+  background-color: transparent;
+  border-color: transparent;
+}
+.maptools [data-action='out'] {
+  border-radius: 0;
+  border-left: 1px solid var(--edge);
+  font-size: 1.36em;
+  width: 1.95em;
+  height: 1.95em;
+}
+.maptools [data-action='in'] {
+  margin-left: -0.75em;
+}
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(10px);
+  background: #05090f88;
+  animation: reveal 0.16s;
+  z-index: 5;
+}
+.sheet {
+  max-height: 88vh;
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 0.72em;
+  background: #10141ce8;
+  padding: 1.8em;
+  width: min(28em, 92vw);
+  border-top: 3px solid var(--accent);
+  box-shadow: 0 24px 80px #04050988;
+}
+.sheet h2 {
+  margin-bottom: 0.25em;
+}
+.sheet small {
+  margin-top: 0.7em;
+}
+.sheet .btn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  #forge-state,
+  .forge header h3,
+  .forge footer span.hint {
+    display: none;
+  }
+  .forge header {
+    gap: 0.47em;
+  }
+  .forge .inspector {
+    width: 23em;
+    max-width: 38vw;
+  }
+}
+@media (max-width: 770px) {
+  .forge {
+    font-size: 11px;
+    --fh: 4.85em;
+  }
+  .forge header {
+    padding: 0.53em;
+  }
+  .forge header .btn:not(.primary) {
+    font-size: 0;
+    padding: 7px;
+  }
+  .forge header .btn:not(.primary) svg {
+    width: 15px;
+    height: 15px;
+  }
+  .forge header .file-actions {
+    gap: 0.25em;
+  }
+  .forge header .primary {
+    font-size: 1.25em;
+    padding: 0.6em;
+  }
+  .forge header input {
+    flex: 1;
+  }
+  .forge .toolrail {
+    left: 0.55em;
+  }
+  .maptools {
+    left: 7.25em;
+  }
+  .forge .inspector {
+    max-height: 39vh;
+    top: auto;
+    bottom: 5em;
+    max-width: 69vw;
+    right: 1em;
+  }
+  .forge footer {
+    min-height: 4em;
+  }
+  #forge-status .bad {
+    display: block;
+    margin: 0.32em 0 0;
+  }
+  .forge:has(.bad) .inspector {
+    bottom: 7em;
+  }
+  .tool {
+    height: 4.8em;
+  }
+}
+@media (max-width: 460px) {
+  .forge .edits {
+    position: absolute;
+    top: calc(100% + 1.7em);
+    right: 1em;
+    background: var(--fg);
+  }
+  .forge .inspector {
+    max-height: 34vh;
+  }
+  .maptools {
+    gap: 0.05em;
+    padding: 0.27em;
+  }
+  .maptools [data-action='in'] {
+    margin-left: -0.25em;
+  }
+}
+@media (max-width: 355px) {
+  .maptools [data-action='out'],
+  .maptools [data-action='in'] {
+    display: none;
+  }
+}
