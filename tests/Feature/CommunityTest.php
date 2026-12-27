@@ -123,6 +123,9 @@ it('hands a guest the tested track to race', function () {
         ->assertExactJson([
             ...getJson(route('community.index'))->json('publications.0'),
             'track' => communityTrack('Harbor Loop'),
+            'revision' => $publication->revision,
+            'standingsUrl' => route('rankedLaps.index', $publication),
+            'rankUrl' => route('rankedLaps.store', $publication),
         ]);
 });
 

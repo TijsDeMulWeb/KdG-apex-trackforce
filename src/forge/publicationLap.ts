@@ -25,10 +25,15 @@ export const publicationLap = (library: CloudLibrary, { id, revision, track }: C
   track: structuredClone(track),
   mode: 'Publication lap',
   ...soloLap,
-  publish: async (replay) => {
-    const result = await library.publish(id, revision, replay)
-    if (result.kind === 'published') return published(result.publication)
-    const message = (result.kind === 'rejected' && result.message) || problems[result.kind]
-    return { title: 'Not published', message, resend: result.kind === 'offline' || result.kind === 'busy' }
+  server: {
+    send: async (replay) => {
+      const result = await library.publish(id, revision, replay)
+      if (result.kind === 'published') return published(result.publication)
+      const message = (result.kind === 'rejected' && result.message) || problems[result.kind]
+      return { title: 'Not published', message, resend: result.kind === 'offline' || result.kind === 'busy' }
+    },
+    checking: 'The server drives the same lap before it publishes the circuit.',
+    goal: 'Finish one lap without recovering to get a public link. Your garage car is safe.',
+    exit: 'Return to Trackforge',
   },
 })

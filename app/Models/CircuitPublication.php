@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A public link to the tested copy of a circuit. The snapshot is a circuit without an owner,
@@ -32,6 +33,12 @@ class CircuitPublication extends Model
     public function snapshot(): BelongsTo
     {
         return $this->belongsTo(Circuit::class, 'snapshot_id');
+    }
+
+    /** @return HasMany<RankedLap, $this> */
+    public function rankedLaps(): HasMany
+    {
+        return $this->hasMany(RankedLap::class);
     }
 
     public function getRouteKeyName(): string
@@ -100,6 +107,30 @@ class CircuitPublication extends Model
         $literal = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
 
         $query->whereHas('snapshot', fn (Builder $snapshot) => $snapshot->whereRaw("name like ? escape '!'", ["%{$literal}%"]));
+    }
+
+    /**
+     * The top ten of the published revision, and where the viewer stands.
+     *
+     * @return array{
+     *     revision: int,
+     *     laps: array<int, array<string, mixed>>,
+     *     own: ?array<string, mixed>
+     * }
+     */
+    public function standings(?User $viewer): array
+    {
+        $board = $this->rankedLaps()->where('revision', $this->revision)->with('user:id,name');
+
+        $leaders = $board->clone()->fastestFirst()->limit(10)->get();
+
+        $own = $viewer ? $board->clone()->whereBelongsTo($viewer)->first() : null;
+
+        return [
+            'revision' => $this->revision,
+            'laps' => $leaders->map(fn (RankedLap $lap, int $index) => $lap->standing($index + 1, $viewer))->all(),
+            'own' => $own?->standing($board->clone()->aheadOf($own)->count() + 1, $viewer),
+        ];
     }
 
     /** @param Builder<CircuitPublication> $query */

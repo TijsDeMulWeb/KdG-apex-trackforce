@@ -24,15 +24,42 @@ const act = (id) =>
     .first()
     .click()
 const loaded = (tab) => tab.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 })
+async function register(tab, name) {
+  await tab.goto(url + '/register')
+  await tab.fill('[name=name]', name)
+  await tab.fill('[name=email]', `${name.toLowerCase()}-${Date.now()}@example.com`)
+  for (const field of ['password', 'password_confirmation']) await tab.fill(`[name=${field}]`, 'proof-lap-5')
+  await tab.getByRole('button', { name: 'Create account' }).click()
+  await loaded(tab)
+}
+/** Drives a ranked lap, standing still for a while first, and returns what the server said. */
+async function rankedLap(tab, button, wait = 0) {
+  await tab.locator(`[data-action=${button}]`).click()
+  await loaded(tab)
+  await tab.locator('.hud').waitFor()
+  if (wait) {
+    // The autopilot lets go of the pedals while a modal is on screen.
+    await tab.evaluate(() =>
+      document.body.insertAdjacentHTML('beforeend', '<i class="modal hold" hidden></i>')
+    )
+    await tab.waitForTimeout(3000 + wait)
+    await tab.evaluate(() => document.querySelector('.hold').remove())
+  }
+  await tab.getByText('Checking your lap').waitFor({ timeout: 110000 })
+  await tab.locator('.finish-actions').waitFor({ timeout: 45000 })
+  return tab.locator('.sheet').innerText()
+}
+async function standings(tab, drivers) {
+  await tab
+    .locator('#standings li')
+    .nth(drivers - 1)
+    .waitFor()
+  return tab.locator('#standings li').allInnerTexts()
+}
 let guest
 try {
   await installAutopilot(page)
-  await page.goto(url + '/register')
-  await page.fill('[name=name]', 'Proof')
-  await page.fill('[name=email]', `proof-${Date.now()}@example.com`)
-  for (const field of ['password', 'password_confirmation']) await page.fill(`[name=${field}]`, 'proof-lap-5')
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await loaded(page)
+  await register(page, 'Proof')
   const status = await page.evaluate(async (track) => {
     const { circuitsUrl, csrf, id } = document.querySelector('#session').dataset
     const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }
@@ -88,14 +115,73 @@ try {
   assert.ok(card.toLowerCase().includes(fixture.track.name.toLowerCase()) && card.includes(driven), card)
   await guest.waitForTimeout(1500)
   await guest.screenshot({ path: '.test/publish-guest.png' })
+  assert.match(await guest.locator('#standings').innerText(), /no ranked laps yet/i)
+  assert.equal(await guest.locator('[data-action=ranked]').count(), 0)
   await guest.locator('[data-action=shared]').click()
   await guest.locator('.hud').waitFor()
+
+  // Two signed in drivers on the same board. The second one is slower first, then faster.
+  const driver = async (name) => {
+    const tab = await (await browser.newContext({ viewport })).newPage()
+    tab.setDefaultTimeout(15000)
+    tab.on('pageerror', console.error)
+    await installAutopilot(tab)
+    await register(tab, name)
+    await tab.goto(link)
+    await loaded(tab)
+    return tab
+  }
+  const first = await driver('Ada')
+  assert.match(await rankedLap(first, 'ranked', 2000), /lap ranked[\s\S]*rank 1/i)
+
+  const second = await driver('Grace')
+  assert.match(await rankedLap(second, 'ranked', 4000), /lap ranked[\s\S]*rank 2/i)
+  await second.locator('[data-action=exit]').click()
+  const before = await standings(second, 2)
+  assert.match(before[0], /Ada/)
+  assert.match(before[1], /Grace[\s\S]*you/i)
+
+  assert.match(await rankedLap(second, 'ranked'), /lap ranked[\s\S]*rank 1/i)
+  await second.locator('[data-action=exit]').click()
+  const after = await standings(second, 2)
+  console.log(before, after)
+  assert.match(after[0], /Grace[\s\S]*you/i)
+  assert.match(after[1], /Ada/)
+  assert.equal(await second.locator('#standings li.you').count(), 1)
+  await second.waitForTimeout(1500)
+  await second.screenshot({ path: '.test/ranked-board.png' })
+  await second.setViewportSize({ width: 390, height: 844 })
+  await second.waitForTimeout(1500)
+  await second.screenshot({ path: '.test/ranked-board-mobile.png' })
+
+  // Leaving a paused ranked lap leads back to the board, and nothing reached the garage or career.
+  await second.setViewportSize(viewport)
+  await second.locator('[data-action=ranked]').click()
+  await loaded(second)
+  await second.locator('[data-action=pause]').click()
+  assert.match(await second.locator('.sheet').innerText(), /back to circuit/i)
+  await second.locator('.sheet [data-action=exit]').click()
+  await standings(second, 2)
+  const saved = await second.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([key]) => key.startsWith('apex-trackforge'))
+      .map(([, value]) => JSON.parse(value))
+  )
+  for (const data of saved) {
+    assert.deepEqual(data.pb ?? {}, {})
+    assert.ok(!data.stars && (data.credits ?? 12500) === 12500, JSON.stringify(data))
+  }
+
+  await guest.goto(link)
+  await loaded(guest)
+  assert.equal((await standings(guest, 2)).length, 2)
+  assert.equal(await guest.locator('#standings li.you').count(), 0)
 
   await act('unpublish-')
   await page.locator('.published').waitFor({ state: 'detached' })
   assert.equal((await guest.goto(link)).status(), 404)
   assert.equal(await page.locator('[data-action^=cloud-]').count(), 1)
-  console.log('Publication lap, share link, guest view and unpublishing verified.')
+  console.log('Publication lap, share link, guest view, ranked laps and unpublishing verified.')
 } catch (error) {
   console.error(error)
   await page.screenshot({ path: '.test/publish-error.png' })

@@ -12,6 +12,7 @@ import { careerEvents } from './profile/summary'
 import { account as cloud } from './forge/cloudLibrary'
 import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
 import { type SharedCircuit } from './publication'
+import { rankedLap, rankings, showStandings } from './community/rankings'
 import { logout, register, session, signIn } from './account/session'
 import { CommunityLibrary } from './community/library'
 import './menu.css'
@@ -39,6 +40,8 @@ export class Menu {
   hour = 16.6
   private orbitX = 0
   private dragging = false
+  /** The published circuit that is open, from a link or from Community. */
+  circuit: SharedCircuit | null = null
   readonly community = new CommunityLibrary(this, (spec) => this.launch(spec))
   constructor(
     private e: Engine,
@@ -141,6 +144,7 @@ export class Menu {
       }
     } else if (id === 'community' || id.startsWith('community-')) this.community.action(id)
     else if (id === 'shared') this.community.drivePreview()
+    else if (id === 'ranked') this.launch(rankedLap(this.circuit!))
     else if (id === 'quick') this.launch(quickRace())
     else if (id === 'trial' && this.view === 'home' && critical(profile.damage[profile.car]))
       // The setup screen would only delay the repairs this car needs before any start.
@@ -232,7 +236,9 @@ export class Menu {
     this.e.preview({ ...this.selected, hour: this.hour, weather: this.weather })
   }
   /** The page behind a public link. */
-  shared({ track, seconds }: SharedCircuit) {
+  shared(circuit: SharedCircuit) {
+    this.circuit = circuit
+    const { track, seconds } = circuit
     this.view = 'shared'
     this.e.preview(track)
     const course = new Course(track)
@@ -240,9 +246,10 @@ export class Menu {
       'Shared circuit',
       `<div class="coursecard">${diagram(course).svg}<div><small>${biomes[track.biome]}</small><h2>${escapeText(track.name)}</h2>
       <p>${(course.length / 1000).toFixed(2)} km · ${track.surface}</p><p>Creator's test lap &nbsp; ${clock(seconds)}</p></div></div>
-      ${btn('shared', 'Drive this circuit', 'Play', 'btn primary')}`,
+      ${btn('shared', 'Drive this circuit', 'Play', 'btn primary')}${rankings()}`,
       'setup'
     )
+    showStandings(circuit)
   }
   setup() {
     this.view = 'setup'

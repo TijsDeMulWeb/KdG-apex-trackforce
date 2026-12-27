@@ -103,6 +103,27 @@ try {
   assert.equal(await guest.locator('.community b').count(), 0, 'Titles are text, not markup')
   await shot(guest, 'list')
 
+  // The board also opens from the list, and a ranked lap leads back to it.
+  const ranked = await send(owner, harbor.url + '/ranked-laps', 'POST', {
+    revision: 1,
+    replay: fixture.replay,
+  })
+  assert.equal(ranked.status, 201)
+  await owner.goto(url)
+  await loaded(owner)
+  await act(owner, 'community')
+  await card(owner, first).locator('[data-action^=community-view-]').click()
+  await owner.locator('#standings li.you').waitFor()
+  await act(owner, 'ranked')
+  await owner.locator('.hud').waitFor({ timeout: 30000 })
+  await loaded(owner)
+  await act(owner, 'pause')
+  await owner.locator('.sheet [data-action=exit]').click()
+  await owner.locator('#standings li.you').waitFor()
+  assert.equal(await owner.locator('.coursecard h2').textContent(), first)
+  await act(owner, 'home')
+  await card(owner, first).waitFor()
+
   const search = guest.locator('.community .search')
   await search.fill('nothing like this')
   await guest.getByText('No circuit has that title.').waitFor()

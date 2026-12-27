@@ -26,14 +26,19 @@ class CircuitPublicationsController extends Controller
 
     public function show(Request $request, CircuitPublication $publication): View|JsonResponse
     {
-        if ($request->wantsJson()) {
-            return response()->json([...$publication->card(), 'track' => $publication->snapshot->toTrack()]);
-        }
-
-        return view('game', ['publication' => [
+        $shared = [
             'seconds' => $publication->seconds,
             'track' => $publication->snapshot->toTrack(),
-        ]]);
+            'revision' => $publication->revision,
+            'standingsUrl' => route('rankedLaps.index', $publication),
+            'rankUrl' => route('rankedLaps.store', $publication),
+        ];
+
+        if ($request->wantsJson()) {
+            return response()->json([...$publication->card(), ...$shared]);
+        }
+
+        return view('game', ['publication' => $shared]);
     }
 
     public function destroy(Request $request, CircuitPublication $publication, UnpublishCircuitAction $unpublishCircuit): JsonResponse

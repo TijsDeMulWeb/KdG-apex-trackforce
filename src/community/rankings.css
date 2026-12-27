@@ -1,0 +1,41 @@
+.rankings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+}
+.rankings h3,
+.rankings p {
+  margin: 0;
+}
+.rankings ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rankings li {
+  display: grid;
+  grid-template-columns: 1.8em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.8em;
+  padding: 0.55em 0.7em;
+  border-bottom: 1px solid #fff2;
+}
+.rankings li.you {
+  background: #ff511733;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.rankings li.below {
+  margin-top: 0.8em;
+}
+.rankings strong {
+  overflow-wrap: anywhere;
+}
+.rankings small {
+  display: block;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.rankings time {
+  font: 700 1.15em var(--digits);
+  font-variant-numeric: tabular-nums;
+}

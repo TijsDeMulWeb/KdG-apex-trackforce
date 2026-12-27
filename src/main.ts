@@ -48,7 +48,7 @@ async function start() {
   busy = false
   let last = performance.now()
   function raceStart(spec: EventSpec) {
-    if (spec.mode !== 'Test drive' && !spec.turn && !spec.publish && critical(profile.damage[profile.car])) {
+    if (spec.mode !== 'Test drive' && !spec.turn && !spec.server && critical(profile.damage[profile.car])) {
       service(spec)
       return
     }
@@ -68,7 +68,8 @@ async function start() {
               input.clear()
               if (spec.turn) return
               if (spec.mode === 'Test drive') forge.enter()
-              else if (spec.publish) {
+              else if (spec.mode === 'Ranked lap') menu.shared(menu.circuit!)
+              else if (spec.server) {
                 forge.enter()
                 forge.showLibrary()
               } else {
@@ -86,7 +87,8 @@ async function start() {
           console.error(err)
           race = null
           if (spec.turn) trackWars.show()
-          else if (spec.publish) forge.enter()
+          else if (spec.mode === 'Ranked lap') menu.shared(menu.circuit!)
+          else if (spec.server) forge.enter()
           else menu.home()
           toast('Race could not load. Check the circuit and try again.')
         } finally {

@@ -4,6 +4,7 @@ use App\Http\Controllers\CircuitPublicationsController;
 use App\Http\Controllers\CircuitsController;
 use App\Http\Controllers\CommunityCircuitsController;
 use App\Http\Controllers\DriverProfilesController;
+use App\Http\Controllers\RankedLapsController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
 use App\Models\Circuit;
@@ -19,6 +20,7 @@ Route::get('publications/{publication}', [CircuitPublicationsController::class, 
         ? response()->json(['message' => 'This circuit was withdrawn.'], 404)
         : response()->view('game', ['withdrawn' => true], 404))
     ->name('publications.show');
+Route::get('publications/{publication}/ranked-laps', [RankedLapsController::class, 'index'])->name('rankedLaps.index');
 
 Route::middleware('guest')->group(function () {
     Route::get('register', [RegistrationsController::class, 'create'])->name('register.create');
@@ -41,4 +43,5 @@ Route::middleware('auth')->group(function () {
 
     Route::post('circuits/{circuit}/publications', [CircuitPublicationsController::class, 'store'])->middleware('throttle:6,1')->name('publications.store');
     Route::delete('publications/{publication}', [CircuitPublicationsController::class, 'destroy'])->can('delete', 'publication')->name('publications.destroy');
+    Route::post('publications/{publication}/ranked-laps', [RankedLapsController::class, 'store'])->middleware('throttle:6,1,rankedLaps')->name('rankedLaps.store');
 });

@@ -45,6 +45,12 @@ The browser sends only the recorded controls. The server drives them again on th
 
 The link shows a copy of the version you tested. Later changes stay private until you publish again, which updates the same link. **Unpublish** in the library disables it. Deleting the original circuit does not, so the library keeps listing the link until you unpublish it.
 
+### Ranked laps
+
+The page behind a public link lists the ten fastest drivers. Anyone can read it. Signed in drivers can set a ranked lap: one lap in a stock Veloce R that leaves the garage, credits, XP and personal bests alone. The server drives the recorded controls on the published copy and counts the physics ticks (120 per second). The board keeps each driver's fastest lap, and equal times are ordered by who set theirs first.
+
+Publishing a changed circuit starts an empty board. Publishing an unchanged one keeps it. **Unpublish** deletes it.
+
 #### Lap verifier
 
 The server runs the game's simulation in Node.js. `npm run build` creates it as `build/verifyLap.mjs`, and `npm run build:verifier` builds only that file. Build it again after every change to the driving model, the terrain or the scenery, together with the game. Otherwise valid laps can be refused.
@@ -55,7 +61,7 @@ Herd's web server may not find Node.js. Set its absolute path in `.env`, with qu
 NODE_BINARY="/absolute/path/from/which/node"
 ```
 
-If the verifier is missing, crashes or takes longer than 20 seconds, nothing is published and the reason is in `storage/logs/laravel.log`.
+If the verifier is missing, crashes or takes longer than 20 seconds, nothing is published or ranked and the reason is in `storage/logs/laravel.log`.
 
 ## Driving
 
@@ -147,7 +153,8 @@ Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It w
 - `./vendor/bin/pest` covers the Laravel routes, accounts, cloud saves, circuits and publishing. It needs Node.js and the built lap verifier. `tests/fixtures/circuits.json` keeps the server's circuit checks and the game's in agreement: change `src/save.ts` or `src/course.ts` together with `app/Circuits`.
 - `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips. It also plays seeded Track Wars drafts of 20 pieces and has a computer driver finish every resulting circuit.
 - `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, simultaneous touch controls and a five-round Track Wars match. Set `WARS_FULL=1` to drive every lap of that match instead of only the first round.
-- `APEX_URL=http://kdg-apex-trackforce.test node tests/publish.mjs` registers a test account on that site, publishes a circuit after a driven lap and opens the link as a guest. `tests/fixtures/lap.json` holds such a lap for the other tests. After a deliberate change to the driving model, record a new one with `RECORD=1`.
+- `APEX_URL=http://kdg-apex-trackforce.test node tests/publish.mjs` registers a test account on that site, publishes a circuit after a driven lap, opens the link as a guest and lets two more drivers set ranked laps. `tests/fixtures/lap.json` holds such a lap for the other tests. After a deliberate change to the driving model, record a new one with `RECORD=1`.
+- `APEX_URL=http://kdg-apex-trackforce.test node tests/community.mjs` publishes two circuits on that site and browses, drives and withdraws them. Both scripts leave their test accounts behind.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 
 ## Art sources

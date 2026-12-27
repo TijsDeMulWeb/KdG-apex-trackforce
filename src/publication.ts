@@ -1,6 +1,12 @@
 import type { Track } from './types'
 
-export type SharedCircuit = { track: Track; seconds: number }
+export type SharedCircuit = {
+  track: Track
+  seconds: number
+  revision: number
+  standingsUrl: string
+  rankUrl: string
+}
 
 // Only the page behind a share link renders #publication.
 const node = document.querySelector<HTMLElement>('#publication')
