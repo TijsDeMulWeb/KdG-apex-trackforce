@@ -3,6 +3,8 @@ import type { Course } from './course'
 import { anchorGates, coursePreview, gateAt, neighborError, resnapGates, withNode } from './forgeLayout'
 import { ForgePreview, directionArrows } from './forgePreview'
 import { account, type Upload } from './forge/cloudLibrary'
+import { publicationLap } from './forge/publicationLap'
+import type { EventSpec } from './race'
 import { libraryLists } from './forge/libraryView'
 import { emptyPanel, isPiece, piecePanel } from './forge/piecePanel'
 import { placePiece, returnUnfinished, starterTrack, type PieceId, type Placement } from './forge/pieces'
@@ -95,7 +97,8 @@ export class Forge {
   constructor(
     private e: Engine,
     private exit: () => void,
-    private drive: (track: Track) => void
+    private drive: (track: Track) => void,
+    private race: (event: EventSpec) => void
   ) {
     this.grid.material.transparent = true
     this.grid.material.depthWrite = false
@@ -791,7 +794,7 @@ export class Forge {
     this.status()
     this.labelPiece()
   }
-  private showLibrary() {
+  showLibrary() {
     this.renderLibrary()
     account?.refresh().then(() => this.library && this.renderLibrary())
   }
@@ -859,6 +862,18 @@ export class Forge {
       this.last = ''
       this.status()
     }
+    if (this.library) this.renderLibrary()
+  }
+  private publish(id: number) {
+    const circuit = account!.circuits.find((c) => c.id === id)
+    if (!circuit) return
+    this.leave()
+    this.race(publicationLap(account!, circuit))
+  }
+  private async unpublish(token: string) {
+    if (!confirm('Unpublish this circuit? The link stops working for everyone.')) return
+    const removed = await account!.unpublish(token)
+    toast(removed ? 'Unpublished · Your circuit is still private' : 'Could not unpublish. Try again.')
     if (this.library) this.renderLibrary()
   }
   field(key: string, value: string, live = false) {
@@ -1009,6 +1024,8 @@ export class Forge {
     }
     if (key === 'upload') return void this.upload(profile.tracks[n])
     if (key === 'forget') return void this.forget(n)
+    if (key === 'publish') return this.publish(n)
+    if (key === 'unpublish') return void this.unpublish(arg)
     if (key === 'retry') return this.showLibrary()
     if (key === 'remove') {
       if (!confirm('Remove ' + profile.tracks[n].name + ' from this device?')) return

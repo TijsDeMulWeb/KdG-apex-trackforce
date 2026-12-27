@@ -11,6 +11,7 @@ import { profilePanel } from './profile/panel'
 import { careerEvents } from './profile/summary'
 import { account as cloud } from './forge/cloudLibrary'
 import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
+import { shared, type SharedCircuit } from './publication'
 import { logout, register, session, signIn } from './account/session'
 import './menu.css'
 
@@ -135,7 +136,15 @@ export class Menu {
         this.changeCar(car)
         this.home()
       }
-    } else if (id === 'quick') this.launch(quickRace())
+    } else if (id === 'shared')
+      this.launch({
+        mode: 'Time trial',
+        track: structuredClone(shared!.track),
+        laps: 3,
+        opponents: 0,
+        difficulty: 0,
+      })
+    else if (id === 'quick') this.launch(quickRace())
     else if (id === 'trial' && this.view === 'home' && critical(profile.damage[profile.car]))
       // The setup screen would only delay the repairs this car needs before any start.
       this.launch({ mode: 'Time trial', track: tracks[0], laps: 3, opponents: 0, difficulty: 0 })
@@ -224,6 +233,19 @@ export class Menu {
   }
   private review() {
     this.e.preview({ ...this.selected, hour: this.hour, weather: this.weather })
+  }
+  /** The page behind a public link. */
+  shared({ track, seconds }: SharedCircuit) {
+    this.view = 'shared'
+    this.e.preview(track)
+    const course = new Course(track)
+    page(
+      'Shared circuit',
+      `<div class="coursecard">${diagram(course).svg}<div><small>${biomes[track.biome]}</small><h2>${escapeText(track.name)}</h2>
+      <p>${(course.length / 1000).toFixed(2)} km · ${track.surface}</p><p>Creator's test lap &nbsp; ${clock(seconds)}</p></div></div>
+      ${btn('shared', 'Drive this circuit', 'Play', 'btn primary')}`,
+      'setup'
+    )
   }
   setup() {
     this.view = 'setup'

@@ -25,7 +25,7 @@ Graphics, audio, camera and units are not synced. Each account keeps its own set
 
 ### Circuits
 
-While signed in, **Save** in Trackforge stores the circuit in your account. You can then open, edit and race it on any device from **Library** or Custom Race. Saving under a new name makes a copy. Other accounts cannot see your circuits.
+While signed in, **Save** in Trackforge stores the circuit in your account. You can then open, edit and race it on any device from **Library** or Custom Race. Saving under a new name makes a copy. Other accounts cannot see your circuits unless you [publish](#publish-a-circuit) one.
 
 Nothing is uploaded on its own. Circuits drawn as a guest stay listed under **On this device only** until you upload them or open one and press **Save**. The guest's own list is never changed.
 
@@ -36,6 +36,26 @@ The server applies the same circuit checks and limits as the editor.
 Changes are saved in the browser first and sent to the account a moment later. A notice at the top shows pending and failed writes, and failed writes are retried. If the account changed on another device in the meantime, you choose between this device's progress and the cloud save.
 
 After pulling an update, run `php artisan migrate` to create new tables.
+
+### Publish a circuit
+
+In **Library**, press the globe next to a circuit in your account and drive one lap in a stock Veloce R. The lap always uses the version saved in your account. Your garage, credits and records stay as they are. A lap with a recovery, or one longer than ten minutes, does not count.
+
+The browser sends only the recorded controls. The server drives them again on the stored circuit and works out the lap time itself. When that lap finishes, you get a link that anyone can open without an account.
+
+The link shows a copy of the version you tested. Later changes stay private until you publish again, which updates the same link. **Unpublish** in the library disables it. Deleting the original circuit does not, so the library keeps listing the link until you unpublish it.
+
+#### Lap verifier
+
+The server runs the game's simulation in Node.js. `npm run build` creates it as `build/verifyLap.mjs`, and `npm run build:verifier` builds only that file. Build it again after every change to the driving model, the terrain or the scenery, together with the game. Otherwise valid laps can be refused.
+
+Herd's web server may not find Node.js. Set its absolute path in `.env`, with quotes if the path contains spaces, and run `php artisan config:clear` if the configuration is cached:
+
+```bash
+NODE_BINARY="/absolute/path/from/which/node"
+```
+
+If the verifier is missing, crashes or takes longer than 20 seconds, nothing is published and the reason is in `storage/logs/laravel.log`.
 
 ## Driving
 
@@ -122,11 +142,12 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
 
 ## Build and verify
 
-Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build` and the standalone game to `dist/index.html`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
+Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build`, the standalone game to `dist/index.html` and the [lap verifier](#lap-verifier) to `build/verifyLap.mjs`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
 
-- `./vendor/bin/pest` covers the Laravel routes, accounts, cloud saves and circuits. `tests/fixtures/circuits.json` keeps the server's circuit checks and the game's in agreement: change `src/save.ts` or `src/course.ts` together with `app/Circuits`.
+- `./vendor/bin/pest` covers the Laravel routes, accounts, cloud saves, circuits and publishing. It needs Node.js and the built lap verifier. `tests/fixtures/circuits.json` keeps the server's circuit checks and the game's in agreement: change `src/save.ts` or `src/course.ts` together with `app/Circuits`.
 - `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips. It also plays seeded Track Wars drafts of 20 pieces and has a computer driver finish every resulting circuit.
 - `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, simultaneous touch controls and a five-round Track Wars match. Set `WARS_FULL=1` to drive every lap of that match instead of only the first round.
+- `APEX_URL=http://kdg-apex-trackforce.test node tests/publish.mjs` registers a test account on that site, publishes a circuit after a driven lap and opens the link as a guest. `tests/fixtures/lap.json` holds such a lap for the other tests. After a deliberate change to the driving model, record a new one with `RECORD=1`.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 
 ## Art sources

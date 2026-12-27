@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['revision', 'name', 'biome', 'weather', 'hour', 'surface', 'width', 'walls', 'scenery', 'terrain', 'start'])]
 class Circuit extends Model
@@ -31,6 +32,12 @@ class Circuit extends Model
     public function props(): HasMany
     {
         return $this->hasMany(CircuitProp::class)->orderBy('position');
+    }
+
+    /** @return HasOne<CircuitPublication, $this> */
+    public function publication(): HasOne
+    {
+        return $this->hasOne(CircuitPublication::class);
     }
 
     /** @param array<string, mixed> $track */

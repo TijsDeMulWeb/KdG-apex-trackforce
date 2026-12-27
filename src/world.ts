@@ -2,7 +2,9 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Course, Sample } from './course'
 import type { PropKind, Track } from './types'
-import { hash, terrain } from './worldTerrain'
+import { hash } from './ground'
+import { offset, pavilions, plants, roadClearance, solidPlants, standsClear } from './roadside'
+import { terrain } from './worldTerrain'
 
 const assets = new Map<string, T.Object3D>()
 const wind = { value: 0 }
@@ -157,18 +159,15 @@ function batches(group: T.Group) {
   return { put, beam, flush }
 }
 
-function offset(p: Sample, d: number, h = 0) {
-  return new T.Vector3(p.x - d * p.dz, p.y + h, p.z + d * p.dx)
-}
-
 export function buildWorld(track: Track, path: Course, editor: boolean): T.Group {
   const group = new T.Group()
   group.name = 'World'
   const { biome, scenery } = track
   const { height, cx, cz, radius } = terrain(group, track, path, editor)
   group.userData.height = height
-  const collisions: { x: number; y: number; z: number; radius: number }[] = []
-  group.userData.collisions = collisions
+  const structures = pavilions(track, path)
+  const greenery = plants(track, path, height, structures, editor)
+  group.userData.collisions = solidPlants(track, greenery)
   if (!scenery || !assets.size) return group
   const { put, beam, flush } = batches(group)
   const forest = biome === 'forest',
@@ -177,28 +176,12 @@ export function buildWorld(track: Track, path: Course, editor: boolean): T.Group
   const urban = biome === 'city',
     desert = biome === 'desert'
   const first = path.at(0)
-  const structures: { x: number; z: number; r: number }[] = []
-  const clear = (x: number, z: number, r: number) =>
-    !structures.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2)
-  const clearance = (x: number, z: number) => {
-    const p = path.nearest(x, z)
-    return Math.hypot(p.x - x, p.z - z) - p.width * 0.5
-  }
-  const addPavilion = (s: number, kind: 'pit' | 'stand') => {
-    const p = path.at(s),
-      side = -1
-    if (p.type !== 'road' || Math.abs(p.grade) > 0.03) return
-    const w = kind === 'pit' ? 30 : 24
-    const off = offset(p, side * (p.width * 0.5 + 12.6))
-    for (const test of [-w * 0.5, 0, w * 0.5]) {
-      if (clearance(off.x + p.dx * test, off.z + p.dz * test) < 10) return
-      if (!clear(off.x + p.dx * test, off.z + p.dz * test, 2)) return
-    }
-    const yaw = Math.atan2(-p.dz, p.dx)
-    put(kind, off.x, p.y - 0.03, off.z, yaw)
-    structures.push({ x: off.x, z: off.z, r: w * 0.5 })
+  const clear = standsClear(structures)
+  const clearance = roadClearance(path)
+  for (const { kind, p, x, z, yaw, width: w } of structures) {
+    put(kind, x, p.y - 0.03, z, yaw)
     // Solid plinth under the entire paddock, even on a hillside.
-    const base = offset(p, side * (p.width * 0.5 + 11.7))
+    const base = offset(p, -(p.width * 0.5 + 11.7))
     if (kind === 'pit') {
       base.x -= p.dx * 2.15
       base.z -= p.dz * 2.15
@@ -206,15 +189,6 @@ export function buildWorld(track: Track, path: Course, editor: boolean): T.Group
     const padWidth = kind === 'pit' ? w + 4.49 : w + 0.08
     put('apron', base.x, p.y - 1.6, base.z, yaw, padWidth, 3.14, 19.5)
     put('kerb', base.x, p.y - 0.11, base.z, yaw, padWidth, 0.19, 19.44)
-  }
-  if (circuit && path.length > 264 && scenery > 0.15) {
-    addPavilion(53, 'pit')
-    addPavilion(81.5, 'stand')
-    addPavilion(106, 'stand')
-    if (scenery > 0.5) {
-      addPavilion(130.5, 'stand')
-      addPavilion(path.length * 0.56, 'stand')
-    }
   }
   // The straight gets race flags and a modeled cable catch fence. Offset
   // relative to the spline so decorations also follow user-built courses.
@@ -324,40 +298,9 @@ export function buildWorld(track: Track, path: Course, editor: boolean): T.Group
       const q = offset(p, -Math.sign(bend) * (p.width * 0.5 + 2.49))
       if (clearance(q.x, q.z) > 2) put('sign', q.x, p.y + 0.46, q.z, along - bend * 0.6, 1.21, 1.21, 1.21)
     }
-    if (urban) continue
-    const rows = editor ? 1 : forest ? 5 : 3
-    for (let j = 0; j < rows; j++) {
-      if (hash(712 + i, j * 9) > (forest ? scenery : scenery * 0.73)) continue
-      const flank = (i + j) % 2 ? 1 : -1
-      if (circuit && flank < 0 && (d < 160 || d > path.length - 96)) continue
-      const v = path.at(d + hash(i, 29 + j) * 7)
-      const inset = 5.8 + hash(i, 25 + j) * 6 + j * 7.9 + (circuit ? 8 : 0)
-      const q = offset(v, flank * (v.width * 0.5 + inset))
-      const y = height(q.x, q.z)
-      if (y < -1.2 || clearance(q.x, q.z) < 5 || !clear(q.x, q.z, 3)) continue
-      const f = hash(i + 72, j * 6),
-        scale = 0.69 + hash(j * 7, i) * 0.85
-      const kind = desert
-        ? f > 0.72
-          ? 'cactus'
-          : 'rock'
-        : coast
-          ? f > 0.5
-            ? 'palm'
-            : 'rock'
-          : f > 0.78
-            ? 'tree'
-            : f > 0.48
-              ? 'fir'
-              : f > 0.11
-                ? 'bush'
-                : 'rock'
-      const sx = (kind === 'rock' ? 1.68 : 1) * scale
-      put(kind, q.x, y - 0.1, q.z, f * 6.28, sx, scale, sx, 0.73 + hash(i, j) * 0.56)
-      if (!track.walls && kind !== 'bush')
-        collisions.push({ x: q.x, y, z: q.z, radius: kind === 'rock' ? sx * 1.14 : 0.28 * sx })
-    }
   }
+  for (const { kind, x, y, z, yaw, girth, scale, brightness } of greenery)
+    put(kind, x, y - 0.1, z, yaw, girth, scale, girth, brightness)
   if (urban) {
     for (let i = -16; i <= 16; i++)
       for (let j = -16; j <= 16; j++) {

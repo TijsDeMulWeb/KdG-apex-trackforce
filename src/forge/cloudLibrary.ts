@@ -2,9 +2,12 @@ import { session } from '../account/session'
 import { profile, recordKey, save } from '../save'
 import type { Track } from '../types'
 import { canonicalTrack, sameCircuit } from './canonicalTrack'
-import { createCloudApi, type CloudApi, type CloudCircuit, type Failure } from './cloudApi'
+import { createCloudApi, type CloudApi, type CloudCircuit, type Failure, type Publication } from './cloudApi'
 
 export type Upload = { kind: 'saved' | 'conflict'; circuit: CloudCircuit } | { kind: Failure | 'busy' }
+
+export type Publish =
+  { kind: 'published'; publication: Publication } | { kind: Failure | 'conflict' | 'busy'; message?: string }
 
 /** Where circuits live that are not in the account: the signed in driver's browser slot. */
 type Device = {
@@ -14,6 +17,7 @@ type Device = {
 
 export class CloudLibrary {
   circuits: CloudCircuit[] = []
+  publications: Publication[] = []
   state: 'loading' | 'ready' | 'offline' | 'signedOut' = 'loading'
   private writing = false
   private writes = 0
@@ -63,7 +67,32 @@ export class CloudLibrary {
     if (reply.kind !== 'ok' && reply.kind !== 'gone') return 'offline'
     this.writes++
     this.circuits = this.circuits.filter((c) => c.id !== id)
+    this.publications = this.publications.map((p) => (p.circuit === id ? { ...p, circuit: null } : p))
     return 'removed'
+  }
+
+  /** Sends the replay of a lap on a saved revision. The server decides whether it counts. */
+  async publish(id: number, revision: number, replay: string): Promise<Publish> {
+    if (this.writing) return { kind: 'busy' }
+    this.writing = true
+    try {
+      const reply = await this.api.publish(id, revision, replay)
+      if (reply.kind !== 'ok') return reply
+      const { publication } = reply.body
+      this.writes++
+      this.publications = [...this.publications.filter((p) => p.token !== publication.token), publication]
+      return { kind: 'published', publication }
+    } finally {
+      this.writing = false
+    }
+  }
+
+  async unpublish(token: string) {
+    const reply = await this.api.unpublish(token)
+    if (reply.kind !== 'ok' && reply.kind !== 'gone') return false
+    this.writes++
+    this.publications = this.publications.filter((p) => p.token !== token)
+    return true
   }
 
   private keep(circuit: CloudCircuit) {
@@ -96,7 +125,7 @@ export class CloudLibrary {
     const listed = await this.api.list()
     if (listed.kind !== 'ok') return this.failed(listed.kind)
     const found: CloudCircuit[] = []
-    const { circuits } = listed.body
+    const { circuits, publications } = listed.body
     for (let i = 0; i < circuits.length; i += 4) {
       const batch = circuits.slice(i, i + 4).map(async ({ id, revision }) => {
         const known = this.circuits.find((c) => c.id === id && c.revision === revision)
@@ -112,6 +141,7 @@ export class CloudLibrary {
     // A write that finished meanwhile may be newer than what was just read.
     if (writes !== this.writes) return this.load()
     this.circuits = found
+    this.publications = publications
     this.state = 'ready'
     this.settleDrafts()
   }
@@ -139,6 +169,8 @@ export const account = session?.id
         driver: session.id,
         indexUrl: session.circuitsUrl!,
         itemUrl: session.circuitUrl!,
+        publishUrl: session.publishUrl!,
+        publicationUrl: session.publicationUrl!,
         csrf: session.csrf!,
       }),
       { data: () => profile, persist: save }

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/build/
 *.blend1
 *.blend2
 .test/

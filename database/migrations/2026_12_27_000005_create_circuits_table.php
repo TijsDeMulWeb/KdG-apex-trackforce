@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('circuits', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->index()->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->index()->constrained()->cascadeOnDelete();
             $table->unsignedInteger('revision')->default(1);
             $table->string('name', 32);
             $table->string('biome', 16);

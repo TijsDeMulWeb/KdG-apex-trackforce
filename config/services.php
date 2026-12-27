@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'lap_verifier' => [
+        'node' => env('NODE_BINARY', 'node'),
+        'timeout' => 20,
+    ],
+
 ];

@@ -7,6 +7,8 @@ import { account as cloud } from './forge/cloudLibrary'
 import { Input } from './input'
 import { Race, type EventSpec } from './race'
 import { Menu } from './menu'
+import { copyLink } from './shareLink'
+import { shared } from './publication'
 import { Sound } from './sound'
 import { profile, save } from './save'
 import { mod } from './types'
@@ -30,20 +32,22 @@ async function start() {
   const forge = new Forge(
     engine,
     () => menu.home(),
-    (track) => raceStart({ mode: 'Test drive', track, laps: 0, opponents: 0, difficulty: 0 })
+    (track) => raceStart({ mode: 'Test drive', track, laps: 0, opponents: 0, difficulty: 0 }),
+    raceStart
   )
   const trackWars = new TrackWars(engine, input, raceStart, () => menu.play())
   const driving = () => !!race && !race.paused && !race.done
   const locked = () => busy || !!race?.paused || !!race?.done
   askWhenIdle(() => !busy && !race && !forge.active && !trackWars.active)
   await Promise.all([engine.load(), cloud?.refresh()])
-  homeMenu(0)
+  if (shared) menu.shared(shared)
+  else homeMenu(0)
   engine.render(0)
   ready()
   busy = false
   let last = performance.now()
   function raceStart(spec: EventSpec) {
-    if (spec.mode !== 'Test drive' && !spec.turn && critical(profile.damage[profile.car])) {
+    if (spec.mode !== 'Test drive' && !spec.turn && !spec.publish && critical(profile.damage[profile.car])) {
       service(spec)
       return
     }
@@ -63,7 +67,10 @@ async function start() {
               input.clear()
               if (spec.turn) return
               if (spec.mode === 'Test drive') forge.enter()
-              else {
+              else if (spec.publish) {
+                forge.enter()
+                forge.showLibrary()
+              } else {
                 menu.home()
                 if (spec.mode === 'Career') menu.career()
               }
@@ -77,6 +84,7 @@ async function start() {
           console.error(err)
           race = null
           if (spec.turn) trackWars.show()
+          else if (spec.publish) forge.enter()
           else menu.home()
           toast('Race could not load. Check the circuit and try again.')
         } finally {
@@ -103,6 +111,7 @@ async function start() {
       if (!race && !forge.active && menu.view === 'home') menu.highlight(menu.current)
       return
     }
+    if (id.startsWith('copylink-')) return void copyLink(id.slice(9))
     if (race) {
       race.action(id)
       return

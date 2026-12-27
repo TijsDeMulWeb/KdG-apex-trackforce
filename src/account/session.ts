@@ -8,6 +8,8 @@ export const session = node && {
   saveUrl: node.dataset.saveUrl,
   circuitsUrl: node.dataset.circuitsUrl,
   circuitUrl: node.dataset.circuitUrl,
+  publishUrl: node.dataset.publishUrl,
+  publicationUrl: node.dataset.publicationUrl,
   csrf: node.dataset.csrf,
   loginUrl: node.dataset.loginUrl,
   registerUrl: node.dataset.registerUrl,

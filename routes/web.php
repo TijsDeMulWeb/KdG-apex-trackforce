@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CircuitPublicationsController;
 use App\Http\Controllers\CircuitsController;
 use App\Http\Controllers\DriverProfilesController;
 use App\Http\Controllers\RegistrationsController;
@@ -9,6 +10,8 @@ use App\Models\DriverProfile;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'game')->name('game.index');
+
+Route::get('publications/{publication}', [CircuitPublicationsController::class, 'show'])->name('publications.show');
 
 Route::middleware('guest')->group(function () {
     Route::get('register', [RegistrationsController::class, 'create'])->name('register.create');
@@ -28,4 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::get('circuits/{circuit}', [CircuitsController::class, 'show'])->can('view', 'circuit')->name('circuits.show');
     Route::put('circuits/{circuit}', [CircuitsController::class, 'update'])->name('circuits.update');
     Route::delete('circuits/{circuit}', [CircuitsController::class, 'destroy'])->can('delete', 'circuit')->name('circuits.destroy');
+
+    Route::post('circuits/{circuit}/publications', [CircuitPublicationsController::class, 'store'])->middleware('throttle:6,1')->name('publications.store');
+    Route::delete('publications/{publication}', [CircuitPublicationsController::class, 'destroy'])->can('delete', 'publication')->name('publications.destroy');
 });

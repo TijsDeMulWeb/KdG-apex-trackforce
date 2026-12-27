@@ -4,6 +4,7 @@ import type { Course } from './course'
 import { Driver, DT, angleDiff, offset, type Controls, type Section } from './simVehicle'
 import type { Damage, Upgrades } from './parts'
 import { Sectors, sectorGates, spreadGates } from './racing/sectors'
+import type { Recorder } from './racing/replay'
 export { Driver, type Controls } from './simVehicle'
 
 export type RaceOptions = {
@@ -142,6 +143,9 @@ export class Simulation {
   scenery: { x: number; y: number; z: number; radius: number }[] = []
   private wrongTime = 0
   loopRecovery = 0
+  /** How often the player was put back on the road, by choice or by the game. */
+  recoveries = 0
+  recorder?: Recorder
   private loopDrivers = new Set<Driver>()
   private loopEntries = new Map<number, number>()
 
@@ -260,11 +264,13 @@ export class Simulation {
   }
 
   respawn() {
+    this.recorder?.recover()
     this.recover(this.player)
     this.wrongTime = 0
   }
 
   private recover(d: Driver) {
+    if (d === this.player) this.recoveries++
     const M = this.course.length
     if (d.section.loop !== undefined) {
       this.backToRunup(d)
@@ -454,6 +460,7 @@ export class Simulation {
     this.remainder += clamp(seconds, 0, 0.25)
     while (this.remainder + 1e-10 >= DT) {
       this.remainder -= DT
+      if (!this.finished) this.recorder?.tick(input)
       this.ticks++
       this.loopDrivers.clear()
       this.loopRecovery = Math.max(0, this.loopRecovery - DT)
@@ -483,7 +490,7 @@ export class Simulation {
             this.course,
             d === this.player ? input : { throttle: 1, brake: 0, steer: 0, handbrake: false }
           )
-          if (!next) this.backToRunup(d)
+          if (!next) this.recover(d)
           else if (!d.finishTime) this.timing(d, next, true)
           continue
         }

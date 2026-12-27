@@ -7,13 +7,22 @@ import { profile, recordKey, save, escapeText } from './save'
 import { ib, btn, ui, $, toast, money } from './ui'
 import { components, critical, damageKeys, estimate, noDamage, percent, stockParts, worst } from './parts'
 import { breakdown } from './racing/breakdown'
+import { lapAttempt } from './racing/lapAttempt'
+import { maxTicks, Recorder, steady } from './racing/replay'
 import { SplitDisplay } from './racing/splitDisplay'
 import { badge } from './profile/panel'
 import { earnedMilestones, newMilestones } from './profile/summary'
 import './race.css'
 
 export type EventMode =
-  'Quick race' | 'Custom race' | 'Career' | 'Time trial' | 'Free drive' | 'Test drive' | 'Track Wars'
+  | 'Quick race'
+  | 'Custom race'
+  | 'Career'
+  | 'Time trial'
+  | 'Free drive'
+  | 'Test drive'
+  | 'Track Wars'
+  | 'Publication lap'
 /** One driver's lap in a shared match. It runs in a stock car and never touches the profile. */
 export type MatchTurn = {
   driver: string
@@ -24,6 +33,16 @@ export type MatchTurn = {
   /** Receives the finish time, or null for a retired turn. */
   done: (time: number | null) => void
 }
+/** What came of a lap that was sent to the server. */
+export type LapCheck = {
+  title: string
+  /** Plain text. */
+  message?: string
+  /** Trusted markup. */
+  html?: string
+  /** The same lap may be sent again. */
+  resend: boolean
+}
 export type EventSpec = {
   track: Track
   mode: EventMode
@@ -32,6 +51,8 @@ export type EventSpec = {
   difficulty: number
   round?: number
   turn?: MatchTurn
+  /** Sends the recorded lap to the server. */
+  publish?: (replay: string) => Promise<LapCheck>
 }
 export const cameraNames = ['Chase', 'Close chase', 'Hood', 'Cockpit']
 export const units = (speed: number) => Math.round(speed * (profile.units === 'mph' ? 0.621371 : 1))
@@ -79,6 +100,7 @@ export class Race {
   private feedback = 0
   private dirty = false
   private lastSave = -1
+  private recorder?: Recorder
   private map: ReturnType<typeof diagram>
   private fields: Record<string, HTMLElement> = {}
   paused = false
@@ -96,16 +118,19 @@ export class Race {
     const { turn } = event
     const car = turn ? turn.car : profile.car,
       parts = turn ? stockParts() : profile.parts[car]
-    this.sim = new Simulation(c, {
-      ...event,
-      car,
-      upgrade: parts.engine,
-      parts,
-      damage: this.isolated ? noDamage() : profile.damage[car],
-    })
+    this.sim = event.publish
+      ? lapAttempt(c)
+      : new Simulation(c, {
+          ...event,
+          car,
+          upgrade: parts.engine,
+          parts,
+          damage: this.isolated ? noDamage() : profile.damage[car],
+        })
+    if (event.publish) this.recorder = this.sim.recorder = new Recorder()
     this.map = diagram(c, this.sim.drivers.length)
     this.record = recordKey(event.track)
-    this.best = this.previous = (turn ? turn.target : profile.pb[this.record]) || 0
+    this.best = this.previous = (turn ? turn.target : event.publish ? 0 : profile.pb[this.record]) || 0
     e.race(this.sim)
     if (!event.laps) this.count = 0
     else {
@@ -199,7 +224,7 @@ export class Race {
       else if (Math.ceil(this.count) !== prev) this.sound.play('count')
     } else {
       const sim = this.sim
-      sim.step(dt, input)
+      sim.step(dt, this.recorder ? steady(input) : input)
       this.trackDamage()
       this.feedback -= dt
       if (sim.nextCheckpoint !== this.gate) {
@@ -210,7 +235,7 @@ export class Race {
       if (sim.player.completed > this.lapTimes.length) {
         this.lapTimes.push(sim.lastLap)
         this.feedback = 2.2
-        if (this.event.laps && !this.event.turn && (!this.best || sim.bestLap < this.best)) {
+        if (this.event.laps && !this.isolated && (!this.best || sim.bestLap < this.best)) {
           this.best = sim.bestLap
           profile.pb[this.record] = this.best
           save()
@@ -221,11 +246,12 @@ export class Race {
     }
     this.e.follow(this.sim, dt, this.count)
     this.hud()
-    if (this.sim.finished) this.finish()
+    if (this.recorder && (this.sim.recoveries || this.recorder.ticks > maxTicks)) this.discard()
+    else if (this.sim.finished) this.finish()
   }
-  /** Test drives and match turns start healthy and leave the garage car alone. */
+  /** Test drives, publication laps and match turns start healthy and leave the garage car alone. */
   private get isolated() {
-    return this.event.mode === 'Test drive' || !!this.event.turn
+    return this.event.mode === 'Test drive' || !!this.event.turn || !!this.event.publish
   }
   private trackDamage() {
     if (this.isolated) return
@@ -245,6 +271,8 @@ export class Race {
   private report(priced = true) {
     const d = this.sim.player.condition
     if (this.event.turn) return '<p>Damage only lasts for this turn. A retired turn scores no points.</p>'
+    if (this.event.publish)
+      return '<p>Finish one lap without recovering to get a public link. Your garage car is safe.</p>'
     if (this.event.mode === 'Test drive')
       return '<p>Test drive damage stays in Trackforge. Your garage car is safe.</p>'
     const bill = estimate(d)
@@ -257,7 +285,7 @@ export class Race {
   }
   private retry() {
     if (this.event.turn) return btn('retire', 'Retire turn', 'Flag')
-    if (this.event.mode !== 'Test drive' && critical(this.sim.player.condition))
+    if (!this.isolated && critical(this.sim.player.condition))
       return btn(
         'service',
         this.done ? 'Repair in garage' : 'Retire & repair',
@@ -271,11 +299,45 @@ export class Race {
       this.done ? 'btn primary' : 'btn'
     )
   }
+  /** A lap with a recovery, or one of over ten minutes, never counts, so stop it right away. */
+  private discard() {
+    this.done = true
+    this.verdict({
+      title: 'Lap not counted',
+      message: this.sim.recoveries
+        ? 'The car was put back on the road. Drive the whole lap without recovering.'
+        : 'A publication lap can take up to ten minutes.',
+      resend: false,
+    })
+  }
+  private verdict({ title, message = '', html = '', resend }: LapCheck) {
+    $('.modal')?.remove()
+    this.overlay(
+      `<small>${escapeText(this.event.track.name)} · ${this.event.mode}</small><h2>${title}</h2>
+      ${message && `<p>${escapeText(message)}</p>`}${html}
+      <div class="finish-actions">${resend ? btn('resend', 'Send lap again', 'Upload', 'btn primary') : ''}
+      ${html ? '' : btn('restart', 'Drive again', 'RotateCcw', resend ? 'btn' : 'btn primary')}
+      ${btn('exit', 'Return to Trackforge', 'ArrowLeft', html ? 'btn primary' : 'btn')}</div>`,
+      'finish'
+    )
+  }
+  private async submit() {
+    $('.modal')?.remove()
+    this.overlay(
+      `<small>${escapeText(this.event.track.name)} · ${this.event.mode}</small><h2>Checking your lap</h2>
+      <p class="turn-time">${clock(this.sim.finishTime)}</p><p>The server drives the same lap before it publishes the circuit.</p>`,
+      'finish'
+    )
+    const sheet = $('.modal')
+    const check = await this.event.publish!(this.recorder!.encode())
+    if (sheet.isConnected) this.verdict(check)
+  }
   private finish() {
     this.done = true
     const s = this.sim,
       e = this.event
     this.sound.play('finish')
+    if (e.publish) return void this.submit()
     if (e.turn) {
       this.overlay(
         `<small>Track Wars · Round ${e.turn.round}</small><h2>${escapeText(e.turn.driver)}</h2>
@@ -356,7 +418,7 @@ export class Race {
       turn.done(this.done ? this.sim.finishTime : null)
       return
     }
-    if (id === 'service' && (this.paused || this.done) && this.event.mode !== 'Test drive') {
+    if (id === 'service' && (this.paused || this.done) && !this.isolated) {
       this.service()
       return
     }
@@ -368,6 +430,7 @@ export class Race {
       this.restart()
       return
     }
+    if (id === 'resend' && this.done) return void this.submit()
     if (this.done) return
     if (id === 'cam') {
       profile.camera = mod(profile.camera + 1, 4)
@@ -380,6 +443,7 @@ export class Race {
       return
     }
     if (id === 'respawn') {
+      if (this.event.publish && this.count > 0) return
       this.sim.respawn()
       this.e.snap = true
       return
@@ -391,7 +455,7 @@ export class Race {
         return
       }
       this.paused = true
-      const test = this.event.mode === 'Test drive'
+      const test = this.event.mode === 'Test drive' || !!this.event.publish
       this
         .overlay(`<small>${escapeText(this.event.track.name)} · ${cars[this.sim.player.car].name}</small><h2>Paused</h2>
         ${this.report()}${btn('resume', 'Resume', 'Play', 'btn primary')}${this.retry()}${btn('cam', 'Change camera', 'Camera')}${turn ? '' : btn('exit', test ? 'Return to Trackforge' : this.event.mode === 'Career' ? 'Back to career' : 'Main menu', 'ArrowLeft')}

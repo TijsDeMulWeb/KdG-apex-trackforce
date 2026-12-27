@@ -33,6 +33,7 @@ function account(driver = 7) {
     if (method === 'GET' && !id)
       answer = json({
         circuits: [...rows.values()].map(({ id, revision, track }) => ({ id, revision, name: track.name })),
+        publications: [],
       })
     else if (method === 'POST') {
       const circuit = { id: ++ids, revision: 1, track: body.track }
@@ -62,7 +63,14 @@ function device(send: typeof fetch, drafts: Track[] = []) {
   const data = { tracks: drafts, pb: {} as Record<string, number> }
   let writes = 0
   const api = createCloudApi(
-    { driver: 7, indexUrl: '/circuits', itemUrl: '/circuits/__id__', csrf: 'token' },
+    {
+      driver: 7,
+      indexUrl: '/circuits',
+      itemUrl: '/circuits/__id__',
+      publishUrl: '/circuits/__id__/publications',
+      publicationUrl: '/publications/__token__',
+      csrf: 'token',
+    },
     send
   )
   const library = new CloudLibrary(api, {
@@ -228,4 +236,36 @@ test('a second write is refused while the first is on its way', async () => {
   assert.deepEqual([first.kind, second.kind], ['saved', 'busy'])
   assert.equal(server.rows.size, 1)
   assert.equal(one.data.tracks.length, 1)
+})
+
+test('a published lap adds one link that unpublishing removes', async () => {
+  const publication = {
+    token: 'abc',
+    circuit: 1,
+    revision: 1,
+    name: 'Orbit',
+    seconds: 61.5,
+    url: '/publications/abc',
+  }
+  const calls: string[] = []
+  let status = 201
+  const send = (async (url: string, init: RequestInit = {}) => {
+    calls.push(init.method + ' ' + url)
+    return new Response(JSON.stringify({ driver: 7, publication, message: 'Not finished' }), { status })
+  }) as typeof fetch
+  const { library } = device(send)
+  assert.equal((await library.publish(1, 1, '1,0,0,0,0')).kind, 'published')
+  assert.equal((await library.publish(1, 1, '1,0,0,0,0')).kind, 'published')
+  assert.deepEqual(library.publications, [publication])
+  status = 422
+  assert.deepEqual(await library.publish(1, 1, '1,0,0,0,0'), { kind: 'rejected', message: 'Not finished' })
+  status = 409
+  assert.equal((await library.publish(1, 1, '1,0,0,0,0')).kind, 'conflict')
+  status = 503
+  assert.equal(await library.unpublish('abc'), false)
+  assert.equal(library.publications.length, 1)
+  status = 200
+  assert.equal(await library.unpublish('abc'), true)
+  assert.deepEqual(library.publications, [])
+  assert.deepEqual([calls[0], calls.at(-1)], ['POST /circuits/1/publications', 'DELETE /publications/abc'])
 })

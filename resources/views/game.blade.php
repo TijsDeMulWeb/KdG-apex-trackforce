@@ -50,6 +50,9 @@
     <div id="ui"></div>
     <div id="toast" role="status"></div>
     <div id="loading">APEX &nbsp; / &nbsp; TRACKFORGE</div>
+    @isset($publication)
+      <div id="publication" data-content="{{ json_encode($publication) }}" hidden></div>
+    @endisset
     @auth
       <div
         id="session"
@@ -59,6 +62,8 @@
         data-save-url="{{ route('driverProfile.update') }}"
         data-circuits-url="{{ route('circuits.index') }}"
         data-circuit-url="{{ route('circuits.show', ['circuit' => '__id__']) }}"
+        data-publish-url="{{ route('publications.store', ['circuit' => '__id__']) }}"
+        data-publication-url="{{ route('publications.destroy', ['publication' => '__token__']) }}"
         data-csrf="{{ csrf_token() }}"
         hidden
       ></div>

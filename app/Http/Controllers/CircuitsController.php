@@ -7,6 +7,7 @@ use App\Actions\UpdateCircuitAction;
 use App\Http\Requests\StoreCircuitRequest;
 use App\Http\Requests\UpdateCircuitRequest;
 use App\Models\Circuit;
+use App\Models\CircuitPublication;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,6 +18,11 @@ class CircuitsController extends Controller
         return response()->json([
             'driver' => $request->user()->id,
             'circuits' => Circuit::ownedBy($request->user())->orderBy('id')->get(['id', 'revision', 'name']),
+            'publications' => CircuitPublication::ownedBy($request->user())
+                ->with('snapshot')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (CircuitPublication $publication) => $publication->summary()),
         ]);
     }
 

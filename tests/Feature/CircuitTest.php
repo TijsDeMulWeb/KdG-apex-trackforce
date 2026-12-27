@@ -98,6 +98,7 @@ it('lists only the circuits of the signed in driver', function () {
         ->assertExactJson([
             'driver' => $alex->id,
             'circuits' => [['id' => $mine, 'revision' => 1, 'name' => 'Square']],
+            'publications' => [],
         ]);
 });
 
