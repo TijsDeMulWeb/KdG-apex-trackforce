@@ -1,8 +1,8 @@
 import { readFile, writeFile, readdir } from 'node:fs/promises'
 const html = await readFile('dist/index.html', 'utf8')
 const models = {}
-for (const file of await readdir('dist/models')) {
-  if (file.endsWith('.glb')) models[file] = (await readFile('dist/models/' + file)).toString('base64')
+for (const file of await readdir('public/models')) {
+  if (file.endsWith('.glb')) models[file] = (await readFile('public/models/' + file)).toString('base64')
 }
 if (Object.keys(models).length < 4) throw Error('Missing Blender assets')
 const notices = await Promise.all(

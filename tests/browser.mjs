@@ -45,7 +45,7 @@ const pause = async () => {
   await page.locator('.sheet').waitFor()
 }
 try {
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await page.goto(process.env.APEX_URL || pathToFileURL(resolve('dist/index.html')).href)
   await loaded()
   await snap('main')
   await key('Enter')

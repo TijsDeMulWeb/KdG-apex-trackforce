@@ -58,7 +58,7 @@ function prepAsset(name: string, mesh: T.Mesh) {
 }
 
 export async function loadWorld() {
-  const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'models/world.glb')
+  const { scene } = await new GLTFLoader().loadAsync('/models/world.glb')
   for (const node of scene.children) {
     node.position.set(0, 0, 0)
     node.updateMatrixWorld(true)

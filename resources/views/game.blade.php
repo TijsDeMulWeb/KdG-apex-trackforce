@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>APEX — Trackforge</title>
+    <meta name="theme-color" content="#101116" />
+    <style>
+      body {
+        margin: 0;
+        background: #0b0d12;
+        color: #fff;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        background: #0c0e13;
+        font:
+          italic 900 34px Arial,
+          sans-serif;
+        z-index: 20;
+        text-align: center;
+        transition: opacity 0.32s;
+      }
+      #loading::after {
+        content: '';
+        margin-top: 20px;
+        height: 3px;
+        background: linear-gradient(90deg, transparent, #ff5016, transparent);
+        animation: load 1s infinite alternate;
+      }
+      @keyframes load {
+        from {
+          transform: translateX(-20%);
+        }
+        to {
+          transform: translateX(20%);
+        }
+      }
+    </style>
+    @vite('src/main.ts')
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
+    <div id="toast" role="status"></div>
+    <div id="loading">APEX &nbsp; / &nbsp; TRACKFORGE</div>
+  </body>
+</html>
