@@ -122,12 +122,18 @@ it('hands the game the links that match the session', function () {
     get(route('game.index'))
         ->assertSee(route('login.create'))
         ->assertSee(route('register.create'))
-        ->assertDontSee(route('logout.destroy'));
+        ->assertDontSee(route('logout.destroy'))
+        ->assertDontSee(route('driverProfile.show'));
 
-    actingAs(User::factory()->create(['name' => 'Alex']));
+    $user = User::factory()->create(['name' => 'Alex']);
+    actingAs($user);
 
     get(route('game.index'))
         ->assertSee('data-name="Alex"', false)
+        ->assertSee("data-id=\"{$user->id}\"", false)
+        ->assertSee('data-load-url="'.route('driverProfile.show').'"', false)
+        ->assertSee('data-save-url="'.route('driverProfile.update').'"', false)
+        ->assertSee('data-csrf="', false)
         ->assertSee(route('logout.destroy'))
         ->assertDontSee(route('register.create'));
 });

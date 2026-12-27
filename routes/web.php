@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\DriverProfilesController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
+use App\Models\DriverProfile;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'game')->name('game.index');
@@ -14,3 +16,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('logout', [SessionsController::class, 'destroy'])->middleware('auth')->name('logout.destroy');
+
+Route::middleware('auth')->group(function () {
+    Route::get('driver-profile', [DriverProfilesController::class, 'show'])->can('view', DriverProfile::class)->name('driverProfile.show');
+    Route::put('driver-profile', [DriverProfilesController::class, 'update'])->name('driverProfile.update');
+});

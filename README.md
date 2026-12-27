@@ -17,7 +17,15 @@ The web edition and the standalone file have different origins, so each keeps it
 
 ## Accounts
 
-In the web edition, the driver button in the top left opens sign in and registration. Accounts are optional. Progress and circuits are still stored in the browser, so guests and signed in players on the same browser share them. The standalone file has no accounts.
+In the web edition, the driver button in the top left opens sign in and registration. Accounts are optional and the standalone file has none. Guest progress stays in the browser, and playing while signed in never changes it.
+
+A signed in driver's credits, XP, career results, lap records, selected car and garage (paint, wheels, upgrades and damage) are saved to the account and restored on any browser. When the account has no save yet, you can copy that browser's guest progress or start fresh.
+
+Graphics, audio, camera, units and Trackforge circuits are not synced. Each account keeps its own set in the browser, which starts as a copy of the guest's. Circuits saved while signed in do not show up for the guest or another account.
+
+Changes are saved in the browser first and sent to the account a moment later. A notice at the top shows pending and failed writes, and failed writes are retried. If the account changed on another device in the meantime, you choose between this device's progress and the cloud save.
+
+After pulling an update, run `php artisan migrate` to create new tables.
 
 ## Driving
 
@@ -93,8 +101,8 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
 
 Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build` and the standalone game to `dist/index.html`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
 
-- `./vendor/bin/pest` covers the Laravel routes.
-- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, profile migration, the Blender meshes, circuit editing, timing, validation and JSON round trips.
+- `./vendor/bin/pest` covers the Laravel routes, accounts and cloud saves.
+- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips.
 - `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 

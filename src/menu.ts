@@ -8,7 +8,7 @@ import { diagram, cameraNames, type EventMode, type EventSpec } from './race'
 import { cars, clock, mod, pad, biomes, type Track } from './types'
 import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Icon } from './ui'
 import { driverMenu } from './account/driverMenu'
-import { logout, register, signIn } from './account/session'
+import { logout, register, session, signIn } from './account/session'
 import './menu.css'
 
 const difficulty = { 0: 'Club', 1: 'Pro', 2: 'Elite' }
@@ -289,7 +289,7 @@ export class Menu {
       'Settings',
       `
       <div class="group">
-      ${row('Driver', `<input data-field="driver" maxlength="14" value="${escapeText(profile.driver)}">`)}
+      ${session?.name ? '' : row('Driver', `<input data-field="driver" maxlength="14" value="${escapeText(profile.driver)}">`)}
       ${row('Graphics', select('quality', profile.quality, { 0: 'Performance', 1: 'Balanced', 2: 'High' }))}
       ${row('Camera', select('camera', profile.camera, numbered(cameraNames)))}
       ${row('Speed units', select('units', profile.units, { 'km/h': 'km/h', mph: 'mph' }))}

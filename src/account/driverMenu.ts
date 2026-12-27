@@ -15,5 +15,5 @@ export function driverMenu() {
       ${choice('sign-in', 'Sign in', 'Use your APEX account', 'LogIn', 'lead')}
       ${choice('register', 'Create account', 'Email and password', 'UserPlus')}`
 
-  return `${account}${choice('settings', 'Settings', 'Driver name, graphics and audio', 'Settings')}`
+  return `${account}${choice('settings', 'Settings', session?.name ? 'Graphics, camera and audio' : 'Driver name, graphics and audio', 'Settings')}`
 }

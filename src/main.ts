@@ -1,4 +1,6 @@
 import './style.css'
+import { choosing } from './account/dialog'
+import { askWhenIdle, openProgress } from './account/progress'
 import { Engine } from './engine'
 import { Forge } from './forge'
 import { Input } from './input'
@@ -11,6 +13,7 @@ import { critical } from './parts'
 import { homeMenu, loading, ready, ui, $, account, toast } from './ui'
 
 async function start() {
+  await openProgress()
   const engine = new Engine(),
     sound = new Sound()
   let race: Race | null = null,
@@ -24,6 +27,7 @@ async function start() {
   )
   const driving = () => !!race && !race.paused && !race.done
   const locked = () => busy || !!race?.paused || !!race?.done
+  askWhenIdle(() => !busy && !race && !forge.active)
   await engine.load()
   homeMenu(0)
   engine.render(0)
@@ -100,7 +104,7 @@ async function start() {
     menu.action(id)
   }
   function command(id: string) {
-    if (busy) return
+    if (busy || choosing()) return
     if (driving() || ['pause', 'cam', 'respawn'].includes(id)) {
       race?.action(id)
       return

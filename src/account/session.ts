@@ -2,7 +2,11 @@
 const node = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#session')
 
 export const session = node && {
+  id: Number(node.dataset.id) || undefined,
   name: node.dataset.name,
+  loadUrl: node.dataset.loadUrl,
+  saveUrl: node.dataset.saveUrl,
+  csrf: node.dataset.csrf,
   loginUrl: node.dataset.loginUrl,
   registerUrl: node.dataset.registerUrl,
 }

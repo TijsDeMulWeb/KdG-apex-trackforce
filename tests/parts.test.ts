@@ -14,6 +14,7 @@ import {
   roadside,
   stockParts,
 } from '../src/parts'
+import { toProgress } from '../src/account/snapshot'
 import { decodeProfile } from '../src/save'
 import { tracks } from '../src/tracks'
 import { stats } from '../src/tuning'
@@ -113,4 +114,16 @@ test('each upgrade has three rising prices and a distinct measurable effect per 
       }
       assert.equal(p[k], 3)
     }
+})
+test('an old guest save can be copied to the cloud without losing its garage', () => {
+  const saved = decodeProfile(
+    JSON.stringify({ upgrades: [2, 1, 3], car: 1, credits: 7830, pb: { Summit: 61.5 } })
+  )
+  const progress = toProgress(saved)
+  assert.deepEqual(
+    progress.cars.map((car) => car.parts.engine),
+    [2, 1, 3]
+  )
+  assert.equal(progress.credits, 7830)
+  assert.deepEqual(progress.bests, [{ track: 'Summit', time: 61.5 }])
 })

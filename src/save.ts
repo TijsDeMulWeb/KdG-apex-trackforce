@@ -173,11 +173,17 @@ function getProfile() {
   }
   return structuredClone(base)
 }
+export type Profile = typeof base
+export const stockProfile = () => decodeProfile('{}')
 export const profile = getProfile()
+let write = (data: Profile) => localStorage.setItem(slot, JSON.stringify(data))
+export function writeSavesWith(next: typeof write) {
+  write = next
+}
 export const unlocked = (i: number) => i !== 2 || profile.career[0] === 1
 export function save() {
   try {
-    localStorage.setItem(slot, JSON.stringify(profile))
+    write(profile)
     return true
   } catch {
     window.dispatchEvent(new CustomEvent('storageError'))
