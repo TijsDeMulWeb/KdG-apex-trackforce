@@ -1,7 +1,7 @@
 import { btn, icon, type Icon } from '../ui'
 import { pieces, type Piece, type PieceId, type Placement } from './pieces'
 
-const icons: Record<PieceId, Icon> = {
+export const icons: Record<PieceId, Icon> = {
   left: 'CornerUpLeft',
   straight: 'ArrowUp',
   right: 'CornerUpRight',

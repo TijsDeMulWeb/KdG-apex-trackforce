@@ -5,12 +5,23 @@ import { Simulation, type Controls } from './sim'
 import { cars, clock, mod, clamp, type Track } from './types'
 import { profile, recordKey, save, escapeText } from './save'
 import { ib, btn, ui, $, toast, money } from './ui'
-import { components, critical, damageKeys, estimate, noDamage, percent, worst } from './parts'
+import { components, critical, damageKeys, estimate, noDamage, percent, stockParts, worst } from './parts'
 import { breakdown } from './racing/breakdown'
 import { SplitDisplay } from './racing/splitDisplay'
 import './race.css'
 
-export type EventMode = 'Quick race' | 'Custom race' | 'Career' | 'Time trial' | 'Free drive' | 'Test drive'
+export type EventMode =
+  'Quick race' | 'Custom race' | 'Career' | 'Time trial' | 'Free drive' | 'Test drive' | 'Track Wars'
+/** One driver's lap in a shared match. It runs in a stock car and never touches the profile. */
+export type MatchTurn = {
+  driver: string
+  round: number
+  car: number
+  /** The time to beat, or 0. */
+  target: number
+  /** Receives the finish time, or null for a retired turn. */
+  done: (time: number | null) => void
+}
 export type EventSpec = {
   track: Track
   mode: EventMode
@@ -18,6 +29,7 @@ export type EventSpec = {
   opponents: number
   difficulty: number
   round?: number
+  turn?: MatchTurn
 }
 export const cameraNames = ['Chase', 'Close chase', 'Hood', 'Cockpit']
 export const units = (speed: number) => Math.round(speed * (profile.units === 'mph' ? 0.621371 : 1))
@@ -77,18 +89,19 @@ export class Race {
     private service: () => void
   ) {
     const c = new Course(event.track)
-    const car = profile.car,
-      parts = profile.parts[car]
+    const { turn } = event
+    const car = turn ? turn.car : profile.car,
+      parts = turn ? stockParts() : profile.parts[car]
     this.sim = new Simulation(c, {
       ...event,
       car,
       upgrade: parts.engine,
       parts,
-      damage: event.mode === 'Test drive' ? noDamage() : profile.damage[car],
+      damage: this.isolated ? noDamage() : profile.damage[car],
     })
     this.map = diagram(c, this.sim.drivers.length)
     this.record = recordKey(event.track)
-    this.best = this.previous = profile.pb[this.record] || 0
+    this.best = this.previous = (turn ? turn.target : profile.pb[this.record]) || 0
     e.race(this.sim)
     if (!event.laps) this.count = 0
     else {
@@ -98,8 +111,8 @@ export class Race {
     ui.innerHTML = `<main class="hud show">
       <div class="topinfo">
         ${event.opponents ? `<div class="stat"><small>Position</small><b id="pos">1</b><span> / ${event.opponents + 1}</span></div>` : ''}
-        <div class="stat"><small>${event.laps ? 'Lap' : event.mode}</small>${event.laps ? `<b id="lap">1</b><span> / ${event.laps}</span>` : `<strong>${escapeText(event.track.name)}</strong>`}</div>
-        <div class="times"><small>Lap time</small><b id="time">00:00.000</b><div>BEST &nbsp;<span id="best">${this.best ? clock(this.best) : '--:--.---'}</span></div></div>
+        <div class="stat"><small>${turn ? 'Round ' + turn.round : event.laps ? 'Lap' : event.mode}</small>${turn ? `<strong>${escapeText(turn.driver)}</strong>` : event.laps ? `<b id="lap">1</b><span> / ${event.laps}</span>` : `<strong>${escapeText(event.track.name)}</strong>`}</div>
+        <div class="times"><small>Lap time</small><b id="time">00:00.000</b><div>${turn ? 'TO BEAT' : 'BEST'} &nbsp;<span id="best">${this.best ? clock(this.best) : '--:--.---'}</span></div></div>
       </div>
       <div class="racebuttons">${ib('cam', 'Camera (C)', 'Camera')}${ib('pause', 'Pause (Esc)', 'Pause')}</div>
       <div class="signal" id="signal"></div><div class="warning" id="warning"></div>
@@ -193,7 +206,7 @@ export class Race {
       if (sim.player.completed > this.lapTimes.length) {
         this.lapTimes.push(sim.lastLap)
         this.feedback = 2.2
-        if (this.event.laps && (!this.best || sim.bestLap < this.best)) {
+        if (this.event.laps && !this.event.turn && (!this.best || sim.bestLap < this.best)) {
           this.best = sim.bestLap
           profile.pb[this.record] = this.best
           save()
@@ -206,8 +219,12 @@ export class Race {
     this.hud()
     if (this.sim.finished) this.finish()
   }
+  /** Test drives and match turns start healthy and leave the garage car alone. */
+  private get isolated() {
+    return this.event.mode === 'Test drive' || !!this.event.turn
+  }
   private trackDamage() {
-    if (this.event.mode === 'Test drive') return
+    if (this.isolated) return
     const d = this.sim.player
     if (damageKeys.some((k) => profile.damage[d.car][k] !== d.condition[k])) {
       profile.damage[d.car] = { ...d.condition }
@@ -223,6 +240,7 @@ export class Race {
   }
   private report(priced = true) {
     const d = this.sim.player.condition
+    if (this.event.turn) return '<p>Damage only lasts for this turn. A retired turn scores no points.</p>'
     if (this.event.mode === 'Test drive')
       return '<p>Test drive damage stays in Trackforge. Your garage car is safe.</p>'
     const bill = estimate(d)
@@ -234,6 +252,7 @@ export class Race {
         .join(' · ')}</p></div>`
   }
   private retry() {
+    if (this.event.turn) return btn('retire', 'Retire turn', 'Flag')
     if (this.event.mode !== 'Test drive' && critical(this.sim.player.condition))
       return btn(
         'service',
@@ -253,6 +272,13 @@ export class Race {
     const s = this.sim,
       e = this.event
     this.sound.play('finish')
+    if (e.turn) {
+      this.overlay(
+        `<small>Track Wars · Round ${e.turn.round}</small><h2>${escapeText(e.turn.driver)}</h2>
+        <p class="turn-time">${clock(s.finishTime)}</p>${btn('exit', 'Continue', 'ArrowRight', 'btn primary')}`
+      )
+      return
+    }
     const best = !this.previous || s.bestLap < this.previous
     const reward =
       e.mode === 'Career'
@@ -318,6 +344,12 @@ export class Race {
   }
   action(id: string) {
     if (id !== 'cam' && id !== 'respawn') this.flushDamage()
+    const { turn } = this.event
+    if (turn && ((id === 'retire' && this.paused) || (this.done && ['exit', 'back'].includes(id)))) {
+      this.close()
+      turn.done(this.done ? this.sim.finishTime : null)
+      return
+    }
     if (id === 'service' && (this.paused || this.done) && this.event.mode !== 'Test drive') {
       this.service()
       return
@@ -355,8 +387,8 @@ export class Race {
       this.paused = true
       const test = this.event.mode === 'Test drive'
       this
-        .overlay(`<small>${escapeText(this.event.track.name)} · ${cars[profile.car].name}</small><h2>Paused</h2>
-        ${this.report()}${btn('resume', 'Resume', 'Play', 'btn primary')}${this.retry()}${btn('cam', 'Change camera', 'Camera')}${btn('exit', test ? 'Return to Trackforge' : this.event.mode === 'Career' ? 'Back to career' : 'Main menu', 'ArrowLeft')}
+        .overlay(`<small>${escapeText(this.event.track.name)} · ${cars[this.sim.player.car].name}</small><h2>Paused</h2>
+        ${this.report()}${btn('resume', 'Resume', 'Play', 'btn primary')}${this.retry()}${btn('cam', 'Change camera', 'Camera')}${turn ? '' : btn('exit', test ? 'Return to Trackforge' : this.event.mode === 'Career' ? 'Back to career' : 'Main menu', 'ArrowLeft')}
         <p>WASD or arrows to drive. Hold S to reverse. Tap Space to drift, then countersteer. Hold Shift with throttle for nitro. C changes camera, R recovers your car.</p>`)
     }
   }

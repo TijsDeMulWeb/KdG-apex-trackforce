@@ -10,6 +10,7 @@ import { Sound } from './sound'
 import { profile, save } from './save'
 import { mod } from './types'
 import { critical } from './parts'
+import { TrackWars } from './trackWars/trackWars'
 import { homeMenu, loading, ready, ui, $, account, toast } from './ui'
 
 async function start() {
@@ -19,15 +20,21 @@ async function start() {
   let race: Race | null = null,
     busy = true
   const input = new Input(command)
-  const menu = new Menu(engine, raceStart, () => forge.open())
+  const menu = new Menu(
+    engine,
+    raceStart,
+    () => forge.open(),
+    () => trackWars.open()
+  )
   const forge = new Forge(
     engine,
     () => menu.home(),
     (track) => raceStart({ mode: 'Test drive', track, laps: 0, opponents: 0, difficulty: 0 })
   )
+  const trackWars = new TrackWars(engine, input, raceStart, () => menu.play())
   const driving = () => !!race && !race.paused && !race.done
   const locked = () => busy || !!race?.paused || !!race?.done
-  askWhenIdle(() => !busy && !race && !forge.active)
+  askWhenIdle(() => !busy && !race && !forge.active && !trackWars.active)
   await engine.load()
   homeMenu(0)
   engine.render(0)
@@ -35,7 +42,7 @@ async function start() {
   busy = false
   let last = performance.now()
   function raceStart(spec: EventSpec) {
-    if (spec.mode !== 'Test drive' && critical(profile.damage[profile.car])) {
+    if (spec.mode !== 'Test drive' && !spec.turn && critical(profile.damage[profile.car])) {
       service(spec)
       return
     }
@@ -53,6 +60,7 @@ async function start() {
             () => {
               race = null
               input.clear()
+              if (spec.turn) return
               if (spec.mode === 'Test drive') forge.enter()
               else {
                 menu.home()
@@ -67,7 +75,8 @@ async function start() {
         } catch (err) {
           console.error(err)
           race = null
-          menu.home()
+          if (spec.turn) trackWars.show()
+          else menu.home()
           toast('Race could not load. Check the circuit and try again.')
         } finally {
           busy = false
@@ -98,6 +107,10 @@ async function start() {
     }
     if (forge.active) {
       forge.action(id)
+      return
+    }
+    if (trackWars.active) {
+      trackWars.action(id)
       return
     }
     if (engine.mode === 'garage' && (id === 'career' || id === 'play')) engine.home()

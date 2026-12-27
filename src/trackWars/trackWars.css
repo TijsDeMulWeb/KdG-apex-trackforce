@@ -1,0 +1,142 @@
+.wars .pagehead small {
+  color: white;
+  margin-bottom: 0.4em;
+}
+.wars .pagehead h1 {
+  white-space: nowrap;
+}
+.seats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4em;
+}
+.seats .active {
+  border-color: var(--accent);
+  background: #f5501940;
+}
+.wars .sheet h2 {
+  overflow-wrap: anywhere;
+}
+.handoff p b {
+  font: 700 1.3em var(--digits);
+  color: white;
+}
+.wars-draft .legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: white;
+}
+.legend i {
+  width: 1.4em;
+  height: 0.5em;
+  background: #ff631e;
+}
+.legend .back {
+  background: #48f8c5;
+  margin-left: 0.8em;
+}
+.wars-draft .choice {
+  padding: 0.6em 1em;
+  gap: 0.9em;
+}
+.wars-draft .choice:not(.lead):hover:enabled {
+  background: #354054ec;
+  border-color: white;
+}
+.wars-draft .choice .lap {
+  font: 700 1.1em var(--digits);
+  color: white;
+}
+.sketch {
+  width: 4.6em;
+  height: 4.6em;
+  flex-shrink: 0;
+  background: #0a111b8c;
+  stroke-width: 3;
+}
+.sketch polygon {
+  stroke: #dfe7f2;
+}
+.sketch polyline {
+  stroke: #ff631e;
+  stroke-width: 7;
+}
+.sketch circle {
+  fill: #48f8c5;
+}
+.choice svg.sketch {
+  width: 4.6em;
+  height: 4.6em;
+}
+.wars-draft .shade {
+  background: linear-gradient(90deg, #090e17f2, #090e17b8 34%, transparent 52%);
+}
+.scores.sheet {
+  width: min(38em, 94vw);
+}
+.scores table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.scores td,
+.scores th {
+  padding: 0.55em 0.45em;
+  border-bottom: 1px solid var(--edge);
+  text-align: right;
+}
+.scores th:nth-child(2) {
+  text-align: left;
+  width: 99%;
+}
+.scores thead th {
+  font-size: 0.77em;
+  color: var(--muted);
+}
+.scores td {
+  font: 700 1.15em var(--digits);
+  white-space: nowrap;
+}
+.scores td b {
+  font-size: 1.25em;
+}
+.scores .winner {
+  background: linear-gradient(90deg, #ff4b1166, #ff4b1100);
+}
+@media (max-aspect-ratio: 7/6) {
+  .wars .pagehead {
+    right: var(--left);
+  }
+  .wars-draft .pagehead h1 {
+    font-size: 1.8em;
+  }
+  .sub.wars-draft .pane {
+    top: auto;
+    bottom: 2.5%;
+    max-height: 56%;
+    gap: 0.5em;
+  }
+  .sub.wars-draft .shade {
+    background: linear-gradient(#060a13d9, transparent 20%, transparent 38%, #060a13f2 58%);
+  }
+  .scores td,
+  .scores th {
+    padding-inline: 0.3em;
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 7/6) {
+  .wars .pane {
+    top: 21%;
+    max-height: 77%;
+    gap: 0.4em;
+  }
+  .sketch,
+  .choice svg.sketch {
+    width: 3em;
+    height: 3em;
+  }
+  .wars-draft .choice {
+    padding-block: 0.3em;
+  }
+}

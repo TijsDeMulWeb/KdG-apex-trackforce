@@ -256,7 +256,7 @@ export class ForgePreview extends T.Group {
   }
   showPiece(placement: Placement) {
     const { track, course, from, to, problem, ready } = placement
-    this.showReturn(track, course, ready)
+    this.showReturn(track, course, ready, to)
     const color = problem ? colors.blocked : colors.next
     this.incoming.draw(color, track.points[from], track.points[to], track.width, course, from, to)
     this.incoming.mesh.visible = !!course
@@ -264,11 +264,12 @@ export class ForgePreview extends T.Group {
     this.showStunt(placement)
     if (placement.split) this.showSplit(placement, placement.split)
   }
-  showReturn({ points, width }: Track, course: Course | undefined, ready: boolean) {
-    const last = points.length - 1
+  /** The return runs from node `from`, normally the last one, to node 1. */
+  showReturn({ points, width }: Track, course: Course | undefined, ready: boolean, from = points.length - 1) {
     this.cursor.visible = this.incoming.mesh.visible = false
     this.hideDetails()
-    this.outgoing.draw(ready ? colors.ready : colors.unfinished, points[last], points[0], width, course, last)
+    const color = ready ? colors.ready : colors.unfinished
+    this.outgoing.draw(color, points[from], points[0], width, course, from, points.length)
     this.outgoing.mesh.visible = !!course
     this.visible = true
   }

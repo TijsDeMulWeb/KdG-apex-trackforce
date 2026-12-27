@@ -318,6 +318,11 @@
   margin-left: 0.6em;
   color: white;
 }
+.sheet .turn-time {
+  font: 700 3em/1 var(--digits);
+  color: white;
+  margin-bottom: 0.3em;
+}
 .finish-actions {
   display: flex;
   flex-direction: column;

@@ -47,10 +47,21 @@ For a drift, turn into a corner at speed and briefly pull the handbrake. Release
 Hold **Shift + W** or **B + RT** on a straight to use nitro. The blue **N₂O** touch control also applies the throttle. Each start gives you one tank, initially four seconds. Braking, drifting with the handbrake, leaving the ground or releasing the throttle interrupts the boost. Recovery and new laps do not refill it.
 
 - **Play** includes Quick Race, three-lap Time Trial and unlimited Free Drive.
+- **Play → Track Wars** is a match for two to four players on one device. See below.
 - **Career** has five events. Win Summit Sprint to unlock the Vortex RS. Each first-place finish opens the next race.
 - **Garage** lets you drag to rotate the car, paint the body and rims, install upgrades and repair damage. Browsing only previews a car and compares it with your selected one. Press **Select car** to race it. Paint, upgrades and repairs apply to the car on screen, and locked cars cannot be changed.
 - **Custom Race** lets you choose any built-in or saved circuit, up to seven rivals, difficulty, weather, lighting and laps.
 - **Settings** includes graphics quality, driver name, units, camera, audio and an optional 12-minute day and night cycle.
+
+## Track Wars
+
+Choose **Play → Track Wars**, set the number of players and enter their names. No account is needed. A match has five rounds on one circuit that keeps growing:
+
+1. **Build.** Each player picks one of three pieces. Orange shows the new piece and green the way back to the start. The loop closes again after every piece, so the circuit can always be driven. The first builder rotates every round.
+2. **Drive.** The screen says who gets the controller. Press **Ready** to start one timed lap. Everyone drives the same circuit alone in the same stock Veloce R. Pause and choose **Retire turn** to give up a lap.
+3. **Score.** The fastest lap earns 5 points, then 3, 2 and 1. Equal times share a place and each get its points, and the next place is skipped. A retired turn earns nothing.
+
+The most points after five rounds wins. Players with equal totals share the win. **Rematch** starts again on a new starter loop with the same names. A match never changes your garage, damage, credits, XP or records, so there is nothing to sync either. It is not saved when you leave.
 
 ## Lap times and results
 
@@ -103,8 +114,8 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
 Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build` and the standalone game to `dist/index.html`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
 
 - `./vendor/bin/pest` covers the Laravel routes, accounts and cloud saves.
-- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips.
-- `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
+- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips. It also plays seeded Track Wars drafts of 20 pieces and has a computer driver finish every resulting circuit.
+- `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, simultaneous touch controls and a five-round Track Wars match. Set `WARS_FULL=1` to drive every lap of that match instead of only the first round.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 
 ## Art sources
@@ -115,5 +126,5 @@ Run Blender in background mode with `--python art/cars.py` or `--python art/worl
 
 ## Scope
 
-This is a single-player browser game. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props. AI cars stay in the lane they are in when a split begins and do not choose one strategically.
+This is a browser game for one driver at a time. Track Wars passes the controls around on one device. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props. AI cars stay in the lane they are in when a split begins and do not choose one strategically.
 

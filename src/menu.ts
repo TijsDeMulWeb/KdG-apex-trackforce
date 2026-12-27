@@ -47,7 +47,8 @@ export class Menu {
   constructor(
     private e: Engine,
     private launch: (ev: EventSpec) => void,
-    private forge: () => void
+    private forge: () => void,
+    private trackWars: () => void
   ) {
     const c = e.canvas
     c.addEventListener('pointerdown', (ev) => {
@@ -114,6 +115,7 @@ export class Menu {
       this.garage()
     } else if (id === 'career') this.career()
     else if (id === 'forge') this.forge()
+    else if (id === 'wars') this.trackWars()
     else if (id === 'settings') {
       if (this.e.mode !== 'menu') this.e.home()
       this.settings()
@@ -212,6 +214,7 @@ export class Menu {
       ${strip('trial', 'Time trial', 'Three laps to set a personal best', 'Timer')}
       ${strip('free', 'Free drive', 'Explore a circuit at your own pace', 'Route')}
       ${strip('custom', 'Custom race', 'Choose a circuit and race conditions', 'Settings2')}
+      ${strip('wars', 'Track Wars', 'Build and race together · 2 to 4 players', 'Users')}
       <div class="rule"></div>${carSelect()}
     `,
       'events'

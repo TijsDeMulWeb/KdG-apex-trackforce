@@ -24,6 +24,8 @@ const drivingKeys = new Set([
 export class Input {
   private driving = false
   private keys = new Set<string>()
+  private down = new Set<string>()
+  private stale = new Set<string>()
   private touches = new Map<number, HTMLButtonElement>()
   private previous = 0
   private held = ''
@@ -33,6 +35,7 @@ export class Input {
     window.addEventListener(
       'keydown',
       (e) => {
+        this.down.add(e.code)
         if (!this.driving || e.ctrlKey || e.altKey || e.metaKey) return
         const action = hotkeys[e.code]
         if (!action && !drivingKeys.has(e.code)) return
@@ -40,12 +43,22 @@ export class Input {
         e.stopPropagation()
         if (action) {
           if (!e.repeat) this.command(action)
-        } else this.keys.add(e.code)
+        } else if (!this.stale.has(e.code)) this.keys.add(e.code)
       },
       true
     )
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code), true)
-    window.addEventListener('blur', () => this.clear())
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        for (const codes of [this.keys, this.down, this.stale]) codes.delete(e.code)
+      },
+      true
+    )
+    window.addEventListener('blur', () => {
+      this.down.clear()
+      this.stale.clear()
+      this.clear()
+    })
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clear()
     })
@@ -75,6 +88,12 @@ export class Input {
     this.touches.forEach((key) => key.classList.remove('pressed'))
     this.touches.clear()
     this.held = ''
+  }
+
+  /** Drops everything the previous driver still holds. A held key only counts again once released. */
+  handOver() {
+    this.clear()
+    this.stale = new Set(this.down)
   }
 
   poll(driving: boolean): Controls {
