@@ -9,6 +9,7 @@ use App\Http\Controllers\RankedLapsController;
 use App\Http\Controllers\RedirectToLauncherController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
+use App\Http\Middleware\SyncPlayerBadges;
 use App\Models\Circuit;
 use App\Models\DriverProfile;
 use Illuminate\Http\Request;
@@ -36,16 +37,16 @@ Route::middleware('guest')->group(function () {
 Route::post('logout', [SessionsController::class, 'destroy'])->middleware('auth')->name('logout.destroy');
 
 Route::middleware('auth')->group(function () {
-    Route::get('driver-profile', [DriverProfilesController::class, 'show'])->can('view', DriverProfile::class)->name('driverProfile.show');
-    Route::put('driver-profile', [DriverProfilesController::class, 'update'])->name('driverProfile.update');
+    Route::get('driver-profile', [DriverProfilesController::class, 'show'])->can('view', DriverProfile::class)->middleware(SyncPlayerBadges::class)->name('driverProfile.show');
+    Route::put('driver-profile', [DriverProfilesController::class, 'update'])->middleware(SyncPlayerBadges::class)->name('driverProfile.update');
 
     Route::get('circuits', [CircuitsController::class, 'index'])->can('viewAny', Circuit::class)->name('circuits.index');
-    Route::post('circuits', [CircuitsController::class, 'store'])->name('circuits.store');
+    Route::post('circuits', [CircuitsController::class, 'store'])->middleware(SyncPlayerBadges::class)->name('circuits.store');
     Route::get('circuits/{circuit}', [CircuitsController::class, 'show'])->can('view', 'circuit')->name('circuits.show');
     Route::put('circuits/{circuit}', [CircuitsController::class, 'update'])->name('circuits.update');
     Route::delete('circuits/{circuit}', [CircuitsController::class, 'destroy'])->can('delete', 'circuit')->name('circuits.destroy');
 
-    Route::post('circuits/{circuit}/publications', [CircuitPublicationsController::class, 'store'])->middleware('throttle:6,1')->name('publications.store');
+    Route::post('circuits/{circuit}/publications', [CircuitPublicationsController::class, 'store'])->middleware('throttle:6,1')->middleware(SyncPlayerBadges::class)->name('publications.store');
     Route::delete('publications/{publication}', [CircuitPublicationsController::class, 'destroy'])->can('delete', 'publication')->name('publications.destroy');
-    Route::post('publications/{publication}/ranked-laps', [RankedLapsController::class, 'store'])->middleware('throttle:6,1,rankedLaps')->name('rankedLaps.store');
+    Route::post('publications/{publication}/ranked-laps', [RankedLapsController::class, 'store'])->middleware('throttle:6,1,rankedLaps')->middleware(SyncPlayerBadges::class)->name('rankedLaps.store');
 });

@@ -5,6 +5,7 @@ use App\Models\CircuitPublication;
 use App\Models\RankedLap;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
 use function Pest\Laravel\actingAs;
@@ -358,4 +359,25 @@ it('tells the shared page where its standings are', function () {
         'standingsUrl' => route('rankedLaps.index', $this->publication),
         'rankUrl' => route('rankedLaps.store', $this->publication),
     ]);
+});
+
+it('awards circuit and verified lap badges to their respective players', function () {
+    config(['services.launcher.url' => 'https://launcher.test']);
+    Http::fake();
+    fakeVerifier();
+    $builder = User::factory()->create(['launcher_id' => 'builder', 'launcher_token' => 'creator-token']);
+    $this->driver->forceFill(['launcher_id' => 'racer', 'launcher_token' => 'driver-token'])->save();
+    actingAs($builder);
+    $id = postJson(route('circuits.store'), ['driver' => $builder->id, 'track' => lapFixture()['track']])
+        ->assertCreated()->json('circuit.id');
+    Http::assertSentCount(1);
+    republish(Circuit::findOrFail($id), 1);
+    Http::assertSentCount(2);
+    driveTicks($this->driver, $this->publication, 500)->assertCreated();
+
+    Http::assertSentCount(3);
+    foreach (['track-designer' => 'creator', 'open-for-racing' => 'creator', 'on-the-board' => 'driver'] as $badge => $owner) {
+        Http::assertSent(fn ($request) => $request->url() === "https://launcher.test/api/badges/{$badge}"
+            && $request->hasHeader('Authorization', "Bearer {$owner}-token"));
+    }
 });

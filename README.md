@@ -21,6 +21,8 @@ The web edition and the standalone file have different origins, so each keeps it
 
 In the web edition, the driver button in the top left opens sign in and registration. Launcher sign-in uses the player ID and keeps email accounts separate. Register the exact `APP_URL` followed by `/auth/callback` in the Launcher. Accounts are optional and the standalone file has none. Guest progress stays in the browser, and playing while signed in never changes it.
 
+Launcher players sync all 15 badges after loading or saving progress, saving a new circuit, publishing a verified circuit or posting a ranked lap. The server sends absolute progress after the response. It retries unconfirmed progress from stored results on the next sync and refreshes expired access tokens. If the refresh token has expired, sign out and sign in again. No queue worker is required.
+
 A signed in driver's credits, XP, career results, lap records, selected car and garage (paint, wheels, upgrades and damage) are saved to the account and restored on any browser. When the account has no save yet, you can copy that browser's guest progress or start fresh.
 
 Graphics, audio, camera and units are not synced. Each account keeps its own set in the browser.
