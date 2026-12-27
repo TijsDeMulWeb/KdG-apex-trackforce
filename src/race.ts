@@ -6,6 +6,8 @@ import { cars, clock, mod, clamp, type Track } from './types'
 import { profile, recordKey, save, escapeText } from './save'
 import { ib, btn, ui, $, toast, money } from './ui'
 import { components, critical, damageKeys, estimate, noDamage, percent, worst } from './parts'
+import { breakdown } from './racing/breakdown'
+import { SplitDisplay } from './racing/splitDisplay'
 import './race.css'
 
 export type EventMode = 'Quick race' | 'Custom race' | 'Career' | 'Time trial' | 'Free drive' | 'Test drive'
@@ -55,7 +57,8 @@ export class Race {
   private record = ''
   private best = 0
   private previous = 0
-  private lastLap = 0
+  private lapTimes: number[] = []
+  private split: SplitDisplay | null = null
   private gate = 0
   private feedback = 0
   private dirty = false
@@ -100,6 +103,7 @@ export class Race {
       </div>
       <div class="racebuttons">${ib('cam', 'Camera (C)', 'Camera')}${ib('pause', 'Pause (Esc)', 'Pause')}</div>
       <div class="signal" id="signal"></div><div class="warning" id="warning"></div>
+      ${event.laps ? '<div class="split" id="split" role="status"></div>' : ''}
       <div class="minimap">${this.map.svg}<small id="gates"></small></div>
       <div class="cluster">
         <div class="slide-angle" id="angle"></div>
@@ -110,6 +114,7 @@ export class Race {
       <div id="racingtips" class="racingtips"><kbd>WASD</kbd> Drive &nbsp; <kbd>Space</kbd> Drift &nbsp; <kbd>Shift</kbd> Nitro &nbsp; <kbd>C</kbd> Camera &nbsp; <kbd>R</kbd> Recover</div>
       ${touch}</main>`
     ui.querySelectorAll<HTMLElement>('[id]').forEach((n) => (this.fields[n.id] = n))
+    if (event.laps) this.split = new SplitDisplay(this.fields.split)
     this.hud()
   }
   private put(id: string, value: string | number) {
@@ -184,8 +189,9 @@ export class Race {
         this.gate = sim.nextCheckpoint
         this.fields.gates.animate([{ color: '#71ffbe' }, { color: '#fff' }], 550)
       }
-      if (sim.player.completed > this.lastLap) {
-        this.lastLap = sim.player.completed
+      this.split?.update(sim.sectors.latest, dt)
+      if (sim.player.completed > this.lapTimes.length) {
+        this.lapTimes.push(sim.lastLap)
         this.feedback = 2.2
         if (this.event.laps && (!this.best || sim.bestLap < this.best)) {
           this.best = sim.bestLap
@@ -215,13 +221,13 @@ export class Race {
     this.lastSave = this.sim.time
     save()
   }
-  private report() {
+  private report(priced = true) {
     const d = this.sim.player.condition
     if (this.event.mode === 'Test drive')
       return '<p>Test drive damage stays in Trackforge. Your garage car is safe.</p>'
     const bill = estimate(d)
     if (!bill) return ''
-    return `<div class="damage-report ${critical(d) ? 'urgent' : ''}"><strong>${critical(d) ? 'Repairs required before next start' : 'Damage saved'} · ${money(bill)}</strong>
+    return `<div class="damage-report ${critical(d) ? 'urgent' : ''}"><strong>${critical(d) ? 'Repairs required before next start' : 'Damage saved'}${priced ? ' · ' + money(bill) : ''}</strong>
       <p>${components
         .filter((k) => d[k] > 0)
         .map((k) => k[0].toUpperCase() + k.slice(1) + ' ' + escapeText(percent(d[k])))
@@ -258,8 +264,9 @@ export class Race {
             ? 2000
             : 850
           : Math.round(1000 + 3000 * (1 - (s.position - 1) / s.drivers.length))
+    const xp = s.position === 1 ? 500 : 250
     profile.credits += reward
-    profile.stars += s.position === 1 ? 500 : 250
+    profile.stars += xp
     let extra = ''
     if (e.round !== undefined) {
       const i = e.round,
@@ -285,16 +292,28 @@ export class Race {
         : s.position === 1
           ? 'Victory'
           : 'Finish · P' + s.position
-    this.overlay(`<small>${escapeText(e.track.name)} · ${e.mode}</small><h2>${result}</h2>
-      <div class="results"><div>Race time <b>${clock(s.finishTime)}</b></div><div>Fastest lap <b>${clock(s.bestLap)}</b></div><div>Reward <b>${money(reward)}</b></div></div>
-      ${extra ? '<p>' + extra + '</p>' : ''}${this.report()}${this.retry()}
-      ${estimate(s.player.condition) && !critical(s.player.condition) ? btn('service', 'Repair in garage', 'Wrench') : ''}
-      ${btn('exit', e.mode === 'Career' ? 'Career' : 'Main menu', 'ArrowLeft')}`)
+    const repair = e.mode === 'Test drive' ? 0 : estimate(s.player.condition)
+    const rows = breakdown({
+      raceTime: s.finishTime,
+      laps: this.lapTimes,
+      previousBest: this.previous,
+      credits: reward,
+      xp,
+      repair,
+    })
+    this.overlay(
+      `<small>${escapeText(e.track.name)} · ${e.mode}</small><h2>${result}</h2>
+      ${rows}${extra ? '<p>' + extra + '</p>' : ''}${this.report(false)}
+      <div class="finish-actions">${this.retry()}
+      ${repair && !critical(s.player.condition) ? btn('service', 'Repair in garage', 'Wrench') : ''}
+      ${btn('exit', e.mode === 'Career' ? 'Career' : 'Main menu', 'ArrowLeft')}</div>`,
+      'finish'
+    )
   }
-  private overlay(html: string) {
+  private overlay(html: string, cls = '') {
     ui.insertAdjacentHTML(
       'beforeend',
-      '<div class="modal"><section class="sheet">' + html + '</section></div>'
+      `<div class="modal"><section class="sheet ${cls}">${html}</section></div>`
     )
   }
   action(id: string) {

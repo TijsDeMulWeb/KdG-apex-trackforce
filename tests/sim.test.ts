@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Course } from '../src/course'
 import { Simulation, type Controls, type RaceOptions } from '../src/sim'
-import { tracks } from '../src/tracks'
+import { describeSplit, formatDelta } from '../src/racing/splitDisplay'
+import { sectorGates, type Split } from '../src/racing/sectors'
+import { loopTrack, tracks } from '../src/tracks'
 import { cars, type Track } from '../src/types'
 
 const idle: Controls = { steer: 0, brake: 0, throttle: 0, handbrake: false }
@@ -120,4 +122,156 @@ test('AI drivers negotiate all five circuits and higher difficulty improves pace
     }
     assert.ok(times[0] > times[1], track.name)
   }
+})
+
+/** Follows the road with steering and throttle only, collecting every split on the way. */
+function drive(sim: Simulation, pace: number, until: () => boolean, controls: Partial<Controls> = {}) {
+  const splits: Split[] = []
+  let last = sim.sectors.latest
+  for (let i = 0; i < 4000 && !until(); i++) {
+    const d = sim.player
+    const p = sim.course.at(d.s + 10)
+    const error = Math.sin(Math.atan2(d.x - p.x, d.z - p.z) - d.yaw)
+    const steer = Math.abs(error) > 0.05 ? -Math.sign(error) : 0
+    sim.step(0.1, { ...idle, throttle: d.speed < pace ? 1 : 0, steer, ...controls })
+    if (sim.sectors.latest && sim.sectors.latest !== last) splits.push((last = sim.sectors.latest))
+  }
+  assert.ok(until(), 'the driver did not get there')
+  return splits
+}
+const lapOf = (sim: Simulation, pace: number) => {
+  const lap = sim.player.completed
+  return drive(sim, pace, () => sim.player.completed > lap)
+}
+const total = (splits: Split[]) => splits.reduce((sum, s) => sum + s.time, 0)
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, a + ' is not ' + b)
+
+test('sectors close on the two distinct gates nearest one third and two thirds, in order', () => {
+  assert.deepEqual(sectorGates([100, 200, 300, 400, 500], 600), [1, 3])
+  assert.deepEqual(sectorGates([100, 190, 210, 390, 405, 500], 600), [1, 4])
+  assert.deepEqual(sectorGates([10, 20], 600), [0, 1])
+})
+
+test('custom checkpoints move the sector gates, and deltas stay correct across laps', () => {
+  const track = structuredClone(tracks[0])
+  const course = new Course(track)
+  for (const share of [0.04, 1 / 3, 2 / 3]) {
+    const p = course.at(share * course.length)
+    track.props.push({ x: p.x, z: p.z, h: p.y, yaw: 0, scale: 1, kind: 'checkpoint' })
+  }
+  const sim = race({ laps: 2 }, track)
+  const [first, second] = sim.sectors.gates
+  assert.ok(Math.abs(sim.checkpoints[first] - sim.course.length / 3) < 2)
+  assert.ok(Math.abs(sim.checkpoints[second] - (2 * sim.course.length) / 3) < 2)
+  drive(sim, 18, () => sim.sectors.latest !== null)
+  assert.equal(sim.nextCheckpoint, first + 1)
+  assert.equal(sim.sectors.latest!.sector, 1)
+  drive(sim, 18, () => sim.sectors.latest!.sector === 2)
+  assert.equal(sim.nextCheckpoint, second + 1)
+  const marks = [sim.sectors.latest!]
+  lapOf(sim, 18)
+  const firstLap = sim.lastLap
+  const two = lapOf(sim, 21)
+  near(total(two), sim.lastLap)
+  near(
+    two.reduce((sum, s) => sum + s.delta!, 0),
+    sim.lastLap - firstLap
+  )
+  near(two[1].delta!, two[1].time - marks[0].time)
+  assert.ok(sim.finished && sim.lastLap < firstLap)
+})
+
+test('the first lap is a baseline and later laps show signed deltas to the fastest lap', () => {
+  const sim = race({ laps: 3 })
+  const one = lapOf(sim, 16)
+  assert.deepEqual(
+    one.map((s) => [s.sector, s.delta]),
+    [
+      [1, null],
+      [2, null],
+      [3, null],
+    ]
+  )
+  near(total(one), sim.lastLap)
+  const two = lapOf(sim, 20)
+  near(total(two), sim.lastLap)
+  for (const [i, split] of two.entries()) {
+    near(split.delta!, split.time - one[i].time)
+    assert.ok(split.delta! < 0)
+  }
+  const three = lapOf(sim, 14)
+  for (const [i, split] of three.entries()) {
+    near(split.delta!, split.time - two[i].time)
+    assert.ok(split.delta! > 0)
+  }
+})
+
+test('a recovered lap is compared but never becomes the reference', () => {
+  const sim = race({ laps: 3 })
+  const one = lapOf(sim, 14)
+  drive(sim, 20, () => sim.sectors.latest!.sector === 1 && sim.lap === 2)
+  sim.respawn()
+  const two = lapOf(sim, 20)
+  assert.ok(two.every((s) => s.recovered && s.delta !== null))
+  assert.ok(sim.lastLap < total(one), 'the recovered lap has to be the faster one')
+  const three = lapOf(sim, 16)
+  for (const [i, split] of three.entries()) near(split.delta!, split.time - one[i].time)
+  assert.ok(three.every((s) => !s.recovered))
+})
+
+test('a recovered first lap leaves the second lap as the baseline', () => {
+  const sim = race({ laps: 2 })
+  drive(sim, 16, () => sim.player.speed > 10)
+  sim.respawn()
+  assert.ok(lapOf(sim, 16).every((s) => s.recovered && s.delta === null))
+  assert.ok(lapOf(sim, 16).every((s) => !s.recovered && s.delta === null))
+})
+
+test('losing contact in a loop counts as a recovery', () => {
+  const sim = race({ car: 1, laps: 2 }, loopTrack)
+  for (let i = 0, attempted = false; i < 200 && !sim.loopRecovery; i++) {
+    attempted ||= sim.player.section.loop != null
+    sim.step(0.1, attempted ? { ...idle, brake: 1 } : go)
+  }
+  assert.ok(sim.loopRecovery > 0)
+  const lap = lapOf(sim, 45)
+  assert.ok(lap.every((s) => s.recovered && s.delta === null))
+})
+
+test('a restart begins again from a baseline and splits do not depend on the display rate', () => {
+  const a = race({ laps: 2 })
+  lapOf(a, 18)
+  const b = race({ laps: 2 }),
+    c = race({ laps: 2 })
+  assert.equal(b.sectors.latest, null)
+  for (let i = 0; i < 400; i++) {
+    const d = b.player,
+      p = b.course.at(d.s + 10)
+    const error = Math.sin(Math.atan2(d.x - p.x, d.z - p.z) - d.yaw)
+    const controls = {
+      ...idle,
+      throttle: d.speed < 18 ? 1 : 0,
+      steer: Math.abs(error) > 0.05 ? -Math.sign(error) : 0,
+    }
+    b.step(0.1, controls)
+    run(c, 0.1, controls)
+  }
+  assert.equal(b.sectors.latest!.delta, null)
+  assert.deepEqual(b.sectors.latest, c.sectors.latest)
+})
+
+test('split deltas carry a sign and a word, not only a colour', () => {
+  assert.equal(formatDelta(0.4321), '+0.432')
+  assert.equal(formatDelta(-0.25), '−0.250')
+  assert.equal(formatDelta(-0.0002), '±0.000')
+  const split = { sector: 2, time: 21.5, delta: null, recovered: false }
+  assert.deepEqual(describeSplit(split), { value: '00:21.500', note: 'Baseline', tone: 'baseline' })
+  assert.deepEqual(describeSplit({ ...split, recovered: true }).note, 'Recovered')
+  assert.deepEqual(describeSplit({ ...split, delta: -1.2 }), {
+    value: '−1.200',
+    note: 'Faster',
+    tone: 'faster',
+  })
+  assert.deepEqual(describeSplit({ ...split, delta: 1.2 }).note, 'Slower')
+  assert.deepEqual(describeSplit({ ...split, delta: 0 }).note, 'Even')
 })

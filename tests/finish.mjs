@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { installAutopilot } from './autopilot.mjs'
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || 'chrome',
   headless: true,
@@ -16,71 +17,28 @@ const act = (id) =>
     .locator('[data-action="' + id + '"]')
     .first()
     .click()
+const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex-trackforge-v1')))
+const ready = () => page.locator('#loading').waitFor({ state: 'hidden', timeout: 24000 })
+const row = (name) => page.locator('[data-row="' + name + '"] b').innerText()
+const digits = (text) => Number(text.replace(/\D/g, ''))
+const lapClock = (t) => new Date(Math.floor(t * 1000)).toISOString().slice(14, 23)
+const splitOn = async (lap, sector) => {
+  await page.waitForFunction(
+    ([lap, sector]) =>
+      document.querySelector('#lap').textContent === lap &&
+      document.querySelector('#split')?.textContent.startsWith('Sector ' + sector),
+    [String(lap), sector],
+    { timeout: 110000 }
+  )
+  return page.locator('#split').innerText()
+}
 page.on('pageerror', console.error)
 page.on('console', (m) => {
   if (m.type() !== 'debug') console.log(m.text().substring(0, 1200))
 })
 try {
-  // Exercise the standalone game as a player. The driver reads the on-screen
-  // minimap and speedometer only. No game state, physics or clocks are patched.
-  await page.addInitScript(() => {
-    const pad = {
-      connected: true,
-      axes: [0, 0],
-      buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
-    }
-    const clamp = (n) => Math.max(0, Math.min(1, n))
-    let xy,
-      heading = 0,
-      poly,
-      scale = 1
-    Object.defineProperty(navigator, 'getGamepads', {
-      value: () => {
-        const dot = document.getElementById('racer0')
-        if (!dot) return [pad]
-        if (!poly) {
-          const line = document.querySelector('polygon')
-          const length = line.getTotalLength()
-          scale = length / 1390
-          poly = Array.from({ length: Math.round(length / scale) }, (_, i) =>
-            line.getPointAtLength(i * scale)
-          )
-        }
-        const x = +dot.getAttribute('cx'),
-          z = +dot.getAttribute('cy')
-        if (!xy) xy = [x, z]
-        const dx = x - xy[0],
-          dz = z - xy[1]
-        if (Math.hypot(dx, dz) > 0.15 * scale) {
-          heading = Math.atan2(dx, -dz)
-          xy = [x, z]
-        }
-        let best = Infinity,
-          index = 0
-        for (let i = 0; i < poly.length; i++) {
-          const d = (poly[i].x - x) ** 2 + (poly[i].y - z) ** 2
-          if (d < best) {
-            best = d
-            index = i
-          }
-        }
-        const speed = +document.getElementById('speed').innerText / 3.6
-        const pt = (i) => poly[(index + i + poly.length) % poly.length]
-        const angle = (a, b) => Math.atan2(b.x - a.x, a.y - b.y)
-        const target = pt(Math.round(9 + 0.35 * speed))
-        let desired = 40
-        for (let j = 0; j < 90; j += 6) {
-          const curve = Math.abs(Math.sin(angle(pt(j - 9), pt(j)) - angle(pt(j), pt(j + 9)))) / 9
-          desired = Math.min(desired, Math.sqrt(9.4 / (curve + 0.0001) + 14 * j))
-        }
-        const steer = Math.sin(Math.atan2(target.x - x, z - target.y) - heading) * 2.65
-        pad.axes[0] = Math.sign(steer) * (0.12 + 0.88 * clamp(Math.abs(steer)))
-        pad.buttons[7].value = clamp((desired - speed) * 0.55)
-        pad.buttons[6].value = clamp((speed - desired) * 0.34)
-        return [pad]
-      },
-    })
-  })
+  // Exercise the standalone game as a player.
+  await installAutopilot(page)
   await page.goto(pathToFileURL(resolve('dist/index.html')).href)
   await page.locator('#loading').waitFor({ state: 'hidden', timeout: 20000 })
   await page.waitForTimeout(360)
@@ -104,6 +62,79 @@ try {
   await act('exit')
   if (data.career[0] === 1) assert.ok(await page.locator('[data-action="event-1"]').isEnabled())
   console.log('Career lap, race position, lap record and rewards verified.')
+
+  // A saved dent makes the repair estimate part of the breakdown.
+  await page.evaluate(() => {
+    const p = JSON.parse(localStorage.getItem('apex-trackforge-v1'))
+    p.damage[p.car] = { body: 0.2, engine: 0.1 }
+    p.pb = {}
+    localStorage.setItem('apex-trackforge-v1', JSON.stringify(p))
+  })
+  await page.reload()
+  await ready()
+  await act('play')
+  await act('trial')
+  const before = await stored()
+  await act('launch')
+  await ready()
+  assert.match(await splitOn(1, 1), /\d\d:\d\d\.\d{3}\s+Baseline/i)
+  await page.waitForTimeout(350)
+  await snap('split-baseline')
+  const delta = await splitOn(2, 1)
+  await page.waitForTimeout(350)
+  await snap('split-desktop')
+  console.log('Second lap split:', delta.replace(/\s+/g, ' '))
+  assert.match(delta, /(−\d+\.\d{3}\s+Faster|\+\d+\.\d{3}\s+Slower|±0\.000\s+Even)/i)
+
+  await page.locator('.results').waitFor({ timeout: 220000 })
+  await page.waitForTimeout(400)
+  await snap('breakdown-desktop')
+  console.log(await page.locator('.sheet').innerText())
+  const after = await stored()
+  const laps = await page.locator('[data-row^="lap-"] b').allInnerTexts()
+  assert.equal(laps.length, 3)
+  const [record] = Object.values(after.pb)
+  assert.equal([...laps].sort()[0], lapClock(record))
+  assert.equal(await row('previous'), 'None yet')
+  assert.equal(digits(await row('credits')), after.credits - before.credits)
+  assert.equal(digits(await row('xp')), after.stars - before.stars)
+  const d = after.damage[after.car]
+  const bill = Object.entries({ body: 1250, engine: 1850, tires: 650, suspension: 1050 }).reduce(
+    (sum, [part, price]) => sum + Math.ceil((d[part] * price) / 10) * 10,
+    0
+  )
+  assert.ok(bill > 0)
+  assert.equal(digits(await row('repair')), bill)
+
+  for (const [name, width, height] of [
+    ['landscape', 844, 390],
+    ['portrait', 360, 780],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(400)
+    await snap('breakdown-' + name)
+    const layout = await page.evaluate(() => {
+      const sheet = document.querySelector('.sheet')
+      const box = sheet.getBoundingClientRect()
+      return {
+        inside: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+        sideways: sheet.scrollWidth - sheet.clientWidth,
+        hidden: sheet.scrollHeight - sheet.clientHeight,
+      }
+    })
+    assert.deepEqual(layout, { inside: true, sideways: 0, hidden: 0 }, name)
+  }
+  await page.setViewportSize({ width: 1366, height: 768 })
+
+  await page.locator('[data-action="restart"], [data-action="service"]').first().click()
+  await ready()
+  assert.equal(await page.locator('#lap').innerText(), '1')
+  assert.equal(await page.locator('#split').innerText(), '')
+  assert.match(await splitOn(1, 1), /Baseline/i)
+  const retried = await stored()
+  assert.equal(retried.credits, after.credits)
+  assert.equal(retried.stars, after.stars)
+  console.log('Sector deltas, finish breakdown and retry verified.')
 } catch (e) {
   console.error(e)
   await snap('finish-error')

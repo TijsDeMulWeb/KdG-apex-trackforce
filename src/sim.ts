@@ -2,6 +2,7 @@ import { clamp, mod, cars, type PropKind } from './types'
 import type { Course } from './course'
 import { Driver, DT, angleDiff, offset, type Controls, type Section } from './simVehicle'
 import type { Damage, Upgrades } from './parts'
+import { Sectors, sectorGates } from './racing/sectors'
 export { Driver, type Controls } from './simVehicle'
 
 export type RaceOptions = {
@@ -132,6 +133,7 @@ export class Simulation {
   readonly drivers: Driver[] = []
   readonly player: Driver
   readonly checkpoints: number[] = []
+  readonly sectors: Sectors
   private readonly obstacles: Obstacle[] = []
   private readonly speeds: number[] = []
   private remainder = 0
@@ -180,6 +182,7 @@ export class Simulation {
       }
     }
     this.checkpoints.sort((a, b) => a - b)
+    this.sectors = new Sectors(sectorGates(this.checkpoints, length))
     for (let i = 0; i <= options.opponents; i++) {
       const skill = [0.69, 0.86, 1][clamp(Math.round(options.difficulty), 0, 2)] * (1 - ((i * 3) % 7) * 0.014)
       const model = i === 0 ? options.car : (options.car + i) % cars.length
@@ -278,6 +281,7 @@ export class Simulation {
       point = this.course.at(distance)
     }
     d.place(point, distance, 0)
+    if (d === this.player) this.sectors.recover()
   }
 
   private backToRunup(d: Driver) {
@@ -287,7 +291,9 @@ export class Simulation {
     const s = c.at(distance)
     d.place(s, distance, 0)
     d.gate = this.checkpoints.filter((g) => g < s.s).length
-    if (d === this.player) this.loopRecovery = 2.8
+    if (d !== this.player) return
+    this.loopRecovery = 2.8
+    this.sectors.recover()
   }
 
   /** Backwards braking envelope over the full circuit, including over the start seam. */
@@ -359,12 +365,15 @@ export class Simulation {
     const required = this.required(d)
     if (before < required && d.progress >= required) {
       if (isGateHit && delta < 8) {
-        if (d.gate < this.checkpoints.length) d.gate++
-        else {
-          // Interpolate the actual crossing between the two physics ticks.
-          const crossing = this.time - (DT * (d.progress - required)) / delta
+        // Interpolate the actual crossing between the two physics ticks.
+        const crossing = this.time - (DT * (d.progress - required)) / delta
+        if (d.gate < this.checkpoints.length) {
+          if (d === this.player) this.sectors.passGate(d.gate, crossing - d.lapStart)
+          d.gate++
+        } else {
           d.lastLap = crossing - d.lapStart
           if (!d.bestLap || d.lastLap < d.bestLap) d.bestLap = d.lastLap
+          if (d === this.player) this.sectors.finishLap(d.lastLap)
           d.lapStart = crossing
           d.completed++
           d.gate = 0

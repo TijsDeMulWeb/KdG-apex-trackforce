@@ -44,6 +44,12 @@ Hold **Shift + W** or **B + RT** on a straight to use nitro. The blue **N₂O** 
 - **Custom Race** lets you choose any built-in or saved circuit, up to seven rivals, difficulty, weather, lighting and laps.
 - **Settings** includes graphics quality, driver name, units, camera, audio and an optional 12-minute day and night cycle.
 
+## Lap times and results
+
+Timed events split each lap into three sectors at the checkpoints nearest one third and two thirds of the lap. The first lap sets a baseline. After that, each sector shows how much faster or slower it was than your fastest lap of this run. A lap on which you recover the car is still compared, but never becomes that reference. Restarting the event starts over. Free Drive and test drives have no splits.
+
+The finish screen lists every lap time, your previous best, the credits and XP earned and the repair estimate if the car is damaged.
+
 ## Upgrades and repairs
 
 Open **Garage → Upgrades** to see how each purchase changes the car. Select a row to install the next of three stages. Prices are in race credits. Each car has its own parts and damage. When you open your existing save, the previous performance kit becomes an engine upgrade of the same stage.
