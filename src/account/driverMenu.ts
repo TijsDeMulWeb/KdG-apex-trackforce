@@ -8,12 +8,21 @@ const choice = (id: string, title: string, subtitle: string, ico: Icon, cls = ''
   </button>`
 
 export function driverMenu() {
-  const account = session?.name
+  const settings = choice(
+    'settings',
+    'Settings',
+    session?.name ? 'Graphics, camera and audio' : 'Driver name, graphics and audio',
+    'Settings'
+  )
+  // The standalone file has no accounts.
+  if (!session) return settings
+
+  const account = session.name
     ? `<small>Signed in as ${escapeText(session.name)}</small>
       ${choice('logout', 'Log out', 'Keep racing as a guest', 'LogOut')}`
     : `<small>Racing as a guest</small>
       ${choice('sign-in', 'Sign in', 'Use your APEX account', 'LogIn', 'lead')}
       ${choice('register', 'Create account', 'Email and password', 'UserPlus')}`
 
-  return `${account}${choice('settings', 'Settings', session?.name ? 'Graphics, camera and audio' : 'Driver name, graphics and audio', 'Settings')}`
+  return account + settings
 }

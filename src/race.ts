@@ -8,6 +8,8 @@ import { ib, btn, ui, $, toast, money } from './ui'
 import { components, critical, damageKeys, estimate, noDamage, percent, stockParts, worst } from './parts'
 import { breakdown } from './racing/breakdown'
 import { SplitDisplay } from './racing/splitDisplay'
+import { badge } from './profile/panel'
+import { earnedMilestones, newMilestones } from './profile/summary'
 import './race.css'
 
 export type EventMode =
@@ -70,6 +72,8 @@ export class Race {
   private best = 0
   private previous = 0
   private lapTimes: number[] = []
+  // Taken at the start, because a lap record is saved before the finish.
+  private held = earnedMilestones(profile)
   private split: SplitDisplay | null = null
   private gate = 0
   private feedback = 0
@@ -291,6 +295,7 @@ export class Race {
             : 850
           : Math.round(1000 + 3000 * (1 - (s.position - 1) / s.drivers.length))
     const xp = s.position === 1 ? 500 : 250
+    const xpBefore = profile.stars
     profile.credits += reward
     profile.stars += xp
     let extra = ''
@@ -310,6 +315,7 @@ export class Race {
           : 'Finish first to advance'
     }
     save()
+    const unlocks = newMilestones(this.held, profile)
     const result =
       e.mode === 'Time trial'
         ? best
@@ -324,12 +330,12 @@ export class Race {
       laps: this.lapTimes,
       previousBest: this.previous,
       credits: reward,
-      xp,
+      xp: profile.stars - xpBefore,
       repair,
     })
     this.overlay(
       `<small>${escapeText(e.track.name)} · ${e.mode}</small><h2>${result}</h2>
-      ${rows}${extra ? '<p>' + extra + '</p>' : ''}${this.report(false)}
+      ${rows}${extra ? '<p>' + extra + '</p>' : ''}${unlocks.length ? `<div class="unlocks"><small>${unlocks.length > 1 ? 'New badges' : 'New badge'}</small><ul class="badges">${unlocks.map(badge).join('')}</ul></div>` : ''}${this.report(false)}
       <div class="finish-actions">${this.retry()}
       ${repair && !critical(s.player.condition) ? btn('service', 'Repair in garage', 'Wrench') : ''}
       ${btn('exit', e.mode === 'Career' ? 'Career' : 'Main menu', 'ArrowLeft')}</div>`,

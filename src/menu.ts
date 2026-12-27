@@ -7,13 +7,13 @@ import { profile, recordKey, escapeText, save, unlocked } from './save'
 import { diagram, cameraNames, type EventMode, type EventSpec } from './race'
 import { cars, clock, mod, pad, biomes, type Track } from './types'
 import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Icon } from './ui'
-import { driverMenu } from './account/driverMenu'
+import { profilePanel } from './profile/panel'
+import { careerEvents } from './profile/summary'
 import { logout, register, session, signIn } from './account/session'
 import './menu.css'
 
 const difficulty = { 0: 'Club', 1: 'Pro', 2: 'Elite' }
 const numbered = (arr: string[]) => Object.fromEntries(arr.map((name, i) => [i, name]))
-const events = ['Summit Sprint', 'Strada Series', 'Cedar Challenge', 'Canyon Cup', 'Midnight Finale']
 const config = (i: number): EventSpec => ({
   track: tracks[i],
   mode: 'Career',
@@ -65,6 +65,9 @@ export class Menu {
     })
     c.addEventListener('pointerup', () => (this.dragging = false))
     c.addEventListener('pointercancel', () => (this.dragging = false))
+    const reconnect = () => this.view === 'driver' && this.driver()
+    window.addEventListener('online', reconnect)
+    window.addEventListener('offline', reconnect)
   }
   get available() {
     return [...tracks, ...profile.tracks]
@@ -81,6 +84,10 @@ export class Menu {
   highlight(i: number) {
     this.current = mod(i, 6)
     ui.querySelectorAll('.mode').forEach((el, j) => el.classList.toggle('current', j === this.current))
+  }
+  private driver() {
+    this.view = 'driver'
+    page('Driver profile', profilePanel(), 'events profile')
   }
   private show(car: number) {
     this.displayed = car
@@ -121,8 +128,7 @@ export class Menu {
       this.settings()
     } else if (id === 'driver') {
       if (this.e.mode !== 'menu') this.e.home()
-      this.view = 'driver'
-      page('Driver', driverMenu(), 'events')
+      this.driver()
     } else if (id === 'sign-in') signIn()
     else if (id === 'register') register()
     else if (id === 'logout') logout()
@@ -260,7 +266,7 @@ export class Menu {
     page(
       'Career',
       `<small>Championship &nbsp; / &nbsp; ${profile.career.filter((v) => v === 1).length} of 5 victories</small>
-      ${events
+      ${careerEvents
         .map((name, i) => {
           const c = config(i),
             open = !i || profile.career[i - 1] === 1,

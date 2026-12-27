@@ -78,6 +78,7 @@ import { profile, escapeText, unlocked } from './save'
 import { cars, pad } from './types'
 import { critical } from './parts'
 import { session } from './account/session'
+import { levelProgress } from './profile/summary'
 const icons = {
   Play,
   Trophy,
@@ -171,9 +172,10 @@ export const row = (name: string, control: string) =>
 export const logo = `<div class="brand">${apexLogo}<div><i></i>TRACKFORGE<i></i></div></div>`
 export const money = (v: number) => `<span class="credit">CR</span> ${v.toLocaleString('en-US')}`
 export function account() {
+  const { level, percent } = levelProgress(profile.stars)
   return `<div class="account">
-    <button class="driver" data-action="${session ? 'driver' : 'settings'}" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
-    <div><strong>${escapeText(session?.name ?? profile.driver)}</strong><small>LV. ${pad(1 + Math.floor(profile.stars / 1000))}<span><i style="width:${Math.max(4, (profile.stars % 1000) / 10)}%"></i></span></small></div></button>
+    <button class="driver" data-action="driver" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
+    <div><strong>${escapeText(session?.name ?? profile.driver)}</strong><small>LV. ${pad(level)}<span><i style="width:${percent}%"></i></span></small></div></button>
     <span class="funds">${money(profile.credits)}</span>
     ${ib('mute', profile.mute ? 'Enable sound' : 'Mute sound', profile.mute ? 'VolumeX' : 'Volume2', 'sound')}</div>`
 }
