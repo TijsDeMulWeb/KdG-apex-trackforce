@@ -118,6 +118,23 @@
 .bad {
   color: #ffb574;
 }
+#forge-status .open {
+  color: #b9cbe6;
+}
+.palette {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4em;
+}
+.inspector .palette .btn {
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.9em 0.3em;
+}
+.palette svg {
+  width: 1.9em;
+  height: 1.9em;
+}
 .good {
   color: #65f7c5;
 }

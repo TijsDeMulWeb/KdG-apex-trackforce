@@ -183,15 +183,15 @@ export class Engine {
     this.scene.environmentIntensity = this.mode === 'garage' ? 0.82 : 0.61
     this.lastCapture = this.clock
   }
-  track(course: Course, editor = false) {
+  track(course: Course, editor = false, hidden = -1) {
     this.course = course
     dispose(this.terrain)
     this.terrain = buildWorld(course.track, course, editor)
     this.scene.add(this.terrain)
     this.light.setup(course.track, this.mode === 'menu')
-    this.road(course)
+    this.road(course, false, hidden)
   }
-  road(c: Course | null, dragging = false) {
+  road(c: Course | null, dragging = false, hidden = -1) {
     dispose(this.ribbon)
     dispose(this.props)
     this.ribbon = new T.Group()
@@ -202,7 +202,8 @@ export class Engine {
     this.ribbon.add(
       roadModel(
         c,
-        dragging ? 'drag' : this.mode === 'preview' ? 'race' : this.mode === 'garage' ? 'menu' : this.mode
+        dragging ? 'drag' : this.mode === 'preview' ? 'race' : this.mode === 'garage' ? 'menu' : this.mode,
+        hidden
       )
     )
     this.objects(c.track)

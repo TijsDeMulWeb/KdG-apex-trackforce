@@ -53,9 +53,14 @@ export function anchorGates(course: Course) {
     const span = mod(course.knots[(i + 1) % points.length] - course.knots[i], course.length)
     if (span > 0) anchors.push({ prop, i, fraction: (s.s - course.knots[i]) / span })
   }
+  const last = points.length - 1
   return (next: Course) => {
-    for (const { prop, i, fraction } of anchors) {
-      const span = mod(next.knots[(i + 1) % points.length] - next.knots[i], next.length)
+    const count = next.track.points.length
+    for (const anchor of anchors) {
+      const { prop, fraction } = anchor
+      // Gates on the return leg stay on it when nodes are added to the end.
+      const i = anchor.i === last ? count - 1 : anchor.i
+      const span = mod(next.knots[(i + 1) % count] - next.knots[i], next.length)
       const s = next.at(next.knots[i] + fraction * span)
       Object.assign(prop, gateAt(s))
     }

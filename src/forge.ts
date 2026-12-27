@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { Course } from './course'
 import { anchorGates, coursePreview, gateAt, neighborError, resnapGates, withNode } from './forgeLayout'
 import { ForgePreview, directionArrows } from './forgePreview'
+import { emptyPanel, isPiece, piecePanel } from './forge/piecePanel'
+import { placePiece, returnUnfinished, starterTrack, type PieceId, type Placement } from './forge/pieces'
 import { type Engine, dispose } from './engine'
 import { tracks, freshTrack, templates } from './tracks'
 import { clamp, biomes, propNames, type PropKind, type Point, type Prop, type Track } from './types'
@@ -11,6 +13,7 @@ import './forge.css'
 
 const tools: [string, string, Icon][] = [
   ['draw', 'Draw', 'PenTool'],
+  ['pieces', 'Pieces', 'Puzzle'],
   ['move', 'Move', 'Move3d'],
   ['rotate', 'Rotate', 'RotateCw'],
   ['scale', 'Scale', 'Scaling'],
@@ -48,6 +51,9 @@ export class Forge {
   private handles = new T.Group()
   private preview = new ForgePreview()
   private insert = false
+  private piece?: PieceId
+  private placement?: Placement
+  private ready = false
   private updateGates?: ReturnType<typeof anchorGates>
   private p = -1
   private o = -1
@@ -145,14 +151,15 @@ export class Forge {
       this.file.value = ''
     }
   }
-  open(track: Track = example(), slot = -1, imported = false) {
+  open(track: Track = example(), slot = -1, imported = false, piece?: PieceId) {
     this.t = structuredClone(track)
     this.slot = slot
     this.last = imported ? '' : JSON.stringify(this.t)
     this.undo = []
     this.redo = []
     this.p = this.o = -1
-    this.tool = this.t.points.length ? 'move' : 'draw'
+    this.piece = piece
+    this.tool = piece ? 'pieces' : this.t.points.length ? 'move' : 'draw'
     this.insert = this.t.points.length >= 3
     this.sliding = ''
     this.updateGates = undefined
@@ -186,7 +193,8 @@ export class Forge {
     this.tilt = 1.23
     if (this.t.points.length) {
       const b = new T.Box3().setFromPoints(this.t.points.map(point))
-      for (const p of this.course?.samples ?? []) b.expandByPoint(new T.Vector3(p.x, p.y, p.z))
+      for (const p of [...(this.course?.samples ?? []), ...(this.placement?.course?.samples ?? [])])
+        b.expandByPoint(new T.Vector3(p.x, p.y, p.z))
       const size = b.getSize(new T.Vector3())
       b.getCenter(this.target)
       const width = this.shown ? (innerWidth > 1000 ? 0.62 : innerWidth > 770 ? 0.47 : 0.69) : 0.73
@@ -234,14 +242,53 @@ export class Forge {
     this.grid.position.z = Math.round(this.target.z / 5) * 5
     this.e.light.follow(this.target.x, this.target.y, this.target.z)
   }
+  // The road after the last node is provisional while pieces are being added,
+  // so the preview draws it instead of the finished surface.
+  private get provisional() {
+    const open = !this.ready || (this.placement && !this.placement.problem)
+    return this.tool === 'pieces' && open ? this.t.points.length - 1 : -1
+  }
+  private draftPiece() {
+    this.placement = undefined
+    if (this.tool !== 'pieces') return
+    this.ready = !inspectTrack(this.t)
+    if (this.piece) this.placement = placePiece(this.t, this.piece)
+    if (this.placement) this.preview.showPiece(this.placement)
+    else if (this.provisional >= 0) this.preview.showReturn(this.t, this.course, this.ready)
+  }
+  private choosePiece(piece?: PieceId) {
+    this.piece = piece
+    this.draftPiece()
+    if (this.course) this.e.road(this.course, false, this.provisional)
+    this.mark()
+    this.keepInView()
+  }
+  private keepInView() {
+    const { placement } = this
+    if (!placement) return
+    const wide = innerWidth > 770
+    const visible = placement.track.points.slice(placement.from).every((p) => {
+      const { x, y } = point(p).project(this.e.camera)
+      return x > (wide ? -0.82 : -0.7) && x < (wide ? 0.45 : 0.9) && y > (wide ? -0.8 : -0.1) && y < 0.75
+    })
+    if (!visible) this.fit()
+  }
+  private useTool(tool: string) {
+    const rebuild = this.tool === 'pieces' || tool === 'pieces'
+    this.tool = tool
+    this.piece = undefined
+    if (rebuild) this.redraw()
+    else this.mark()
+  }
   private redraw(fast = false, gates?: (course: Course) => void) {
     const t = this.t,
       e = this.e
     this.course = coursePreview(t)
+    if (this.course) gates?.(this.course)
+    this.draftPiece()
     if (this.course) {
-      gates?.(this.course)
       if (fast) e.road(this.course, true)
-      else e.track(this.course, true)
+      else e.track(this.course, true, this.provisional)
     } else {
       e.road(null)
       dispose(e.terrain)
@@ -302,7 +349,7 @@ export class Forge {
     }
     this.t.points.forEach((p, i) => marker(p, this.p === i, i === this.t.start ? 'start' : 'node'))
     this.t.props.forEach((p, i) => marker(p, this.o === i, 'prop'))
-    if (this.course) this.handles.add(directionArrows(this.course))
+    if (this.course) this.handles.add(directionArrows(this.course, this.provisional))
     if (this.t.points.length === 2) {
       const l = new T.Line(
         new T.BufferGeometry().setFromPoints(this.t.points.map(point)),
@@ -322,11 +369,21 @@ export class Forge {
       state.textContent = this.last !== JSON.stringify(this.t) ? 'Unsaved' : this.slot >= 0 ? 'Saved' : ''
     const test = $('[data-action=test]')
     if (test) test.title = problem || 'Drive this circuit'
+    const pieces = this.tool === 'pieces'
+    for (const id of ['test', 'save'])
+      $<HTMLButtonElement>('[data-action=' + id + ']').disabled = pieces && !!problem
+    if (pieces && problem && returnUnfinished(this.t, problem)) {
+      el.innerHTML = `${this.summary()} <span class="bad open">Unfinished · Add pieces until the road returns to node 1</span>`
+      return
+    }
     const node = /nodes? (\d+)/i.exec(problem)?.[1]
     const focus = node
       ? `<button data-action="focus-${Number(node) - 1}">${icon('Focus')} Show node</button>`
       : ''
-    el.innerHTML = `<strong>${((this.course?.length ?? 0) / 1000).toFixed(2)} KM</strong> · ${this.t.points.length} nodes · ${this.t.props.length} objects <span class="${problem ? 'bad' : 'good'}">${problem || 'Ready to drive'}${focus}</span>`
+    el.innerHTML = `${this.summary()} <span class="${problem ? 'bad' : 'good'}">${problem || 'Ready to drive'}${focus}</span>`
+  }
+  private summary() {
+    return `<strong>${((this.course?.length ?? 0) / 1000).toFixed(2)} KM</strong> · ${this.t.points.length} nodes · ${this.t.props.length} objects`
   }
   private ray(x: number, y: number) {
     const ray = new T.Raycaster()
@@ -423,7 +480,7 @@ export class Forge {
     return { p: o, at: -1, problem, label: propNames[o.kind] + ' · ' + Math.round(o.h) + ' m' }
   }
   private clearPreview() {
-    this.preview.visible = false
+    this.preview.visible = !!this.placement || this.provisional >= 0
     const tip = $('#forge-tip')
     if (tip) tip.hidden = true
   }
@@ -439,7 +496,7 @@ export class Forge {
   private hover(ev: PointerEvent) {
     const { clientX: x, clientY: y } = ev
     this.clearPreview()
-    if (ev.shiftKey || ev.altKey || this.tool === 'world') return
+    if (ev.shiftKey || ev.altKey || this.tool === 'world' || this.tool === 'pieces') return
     const index = this.hit(x, y, false)
     const { points, props } = this.t
     if (index >= 0) {
@@ -479,6 +536,7 @@ export class Forge {
     $('#toast').className = ''
     this.e.canvas.setPointerCapture(ev.pointerId)
     let kind = ev.shiftKey || ev.button === 1 ? 'orbit' : ev.button === 2 || ev.altKey ? 'pan' : 'pick'
+    if (kind === 'pick' && this.tool === 'pieces') kind = 'pan'
     if (kind === 'pick') {
       const index = this.hit(x, y, ev.pointerType === 'touch')
       const n = this.t.points.length
@@ -632,6 +690,8 @@ export class Forge {
         ${btn('finish', 'Finish drawing', 'Check')}`
       if (p) html += '<hr>'
     }
+    if (this.tool === 'pieces')
+      return t.points.length < 2 ? emptyPanel : piecePanel(this.ready, this.piece, this.placement)
     if (this.tool === 'world')
       return `<h3>Environment</h3>${row('Location', select('biome', t.biome, biomes))}${row('Weather', select('weather', t.weather, { clear: 'Clear', rain: 'Rain', mist: 'Mist' }))}
       ${slider('hour', 'Time of day', t.hour, 0, 23.9, 0.1, ' h')}${slider('terrain', 'Terrain relief', t.terrain, 0, 1, 0.05)}${slider('scenery', 'Scenery density', t.scenery, 0, 1, 0.05)}
@@ -760,11 +820,17 @@ export class Forge {
       ev.preventDefault()
       return this.action('finish')
     }
+    if (k === 'enter' && this.placement && !(ev.target instanceof HTMLButtonElement)) {
+      ev.preventDefault()
+      return this.action('commit')
+    }
     const id =
       k === 'escape'
         ? this.library
           ? 'dismiss'
-          : 'leave'
+          : this.piece
+            ? 'cancel'
+            : 'leave'
         : ctrl && k === 's'
           ? 'save'
           : ctrl && k === 'd'
@@ -812,6 +878,23 @@ export class Forge {
       if (safe()) this.open(freshTrack())
       return
     }
+    if (key === 'starter') {
+      if (safe()) this.open(starterTrack(), -1, false, 'straight')
+      return
+    }
+    if (key === 'piece' && isPiece(arg)) this.choosePiece(arg)
+    if (key === 'cancel') this.choosePiece()
+    if (key === 'commit' && this.piece) {
+      const placement = placePiece(t, this.piece)
+      if (!placement) return
+      if (placement.problem) return toast(placement.problem)
+      this.remember()
+      this.t = placement.track
+      if (placement.closes) this.piece = undefined
+      this.redraw()
+      this.keepInView()
+      if (placement.closes && this.ready) toast('Circuit closed · Ready for a test drive')
+    }
     if (key === 'library') return this.showLibrary()
     if (key === 'import') {
       if (safe()) this.file.click()
@@ -857,7 +940,7 @@ export class Forge {
     if (key === 'focus' && t.points[n]) {
       this.p = n
       this.o = -1
-      this.tool = 'move'
+      this.useTool('move')
       this.shown = true
       this.target.copy(point(t.points[n]))
       this.radius = clamp(this.radius, 100, 235)
@@ -892,10 +975,9 @@ export class Forge {
       this.mark()
     }
     if (tools.some(([name]) => name === key)) {
-      this.tool = key
       this.shown = true
-      if (key === 'draw' || key === 'place' || key === 'world') this.p = this.o = -1
-      this.mark()
+      if (key !== 'move' && key !== 'rotate' && key !== 'scale') this.p = this.o = -1
+      this.useTool(key)
     }
     if (key === 'start' && this.p >= 0 && t.start !== this.p) {
       this.remember()

@@ -64,6 +64,9 @@ import {
   LogIn,
   LogOut,
   UserPlus,
+  CornerUpLeft,
+  CornerUpRight,
+  Puzzle,
 } from 'lucide'
 import { apexLogo } from './road'
 import { profile, escapeText, unlocked } from './save'
@@ -135,6 +138,9 @@ const icons = {
   LogIn,
   LogOut,
   UserPlus,
+  CornerUpLeft,
+  CornerUpRight,
+  Puzzle,
 }
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name]).outerHTML

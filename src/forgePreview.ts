@@ -1,8 +1,11 @@
 import * as T from 'three'
 import type { Course } from './course'
-import type { Point } from './types'
+import type { Placement } from './forge/pieces'
+import type { Point, Track } from './types'
 
-export function directionArrows(course: Course) {
+const colors = { next: 0xff631e, blocked: 0xff2d3d, ready: 0x48f8c5, unfinished: 0xb9cbe6 }
+
+export function directionArrows(course: Course, hidden = -1) {
   const { knots, length } = course
   const geometry = new T.BufferGeometry()
   geometry.setAttribute(
@@ -24,7 +27,7 @@ export function directionArrows(course: Course) {
   arrows.renderOrder = 94
   for (let i = 0; i < knots.length; ++i) {
     const end = knots[(i + 1) % knots.length] || length
-    if (end - knots[i] < 38) continue
+    if (end - knots[i] < 38 || i === hidden) continue
     const s = course.at(0.5 * (end + knots[i]))
     if (s.loop !== undefined) continue
     basis.position.set(s.x, s.y, s.z)
@@ -38,28 +41,34 @@ export function directionArrows(course: Course) {
 
 // Two translucent road strips outline the proposed route and return leg.
 // The preview uses the same spline samples as the actual road.
-function strip(color: number) {
+function strip(order: number) {
   const geometry = new T.BufferGeometry()
-  const mesh = new T.Mesh(
-    geometry,
-    new T.MeshBasicMaterial({
-      color,
-      side: T.DoubleSide,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-    })
-  )
+  const material = new T.MeshBasicMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    depthTest: false,
+    toneMapped: false,
+  })
+  const mesh = new T.Mesh(geometry, material)
   mesh.frustumCulled = false
-  mesh.renderOrder = 96
+  mesh.renderOrder = order
   const position = new T.BufferAttribute(new Float32Array(512 * 18), 3).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('position', position)
-  function draw(from: Point, to: Point, width: number, course?: Course, segment = 0) {
+  function draw(
+    color: number,
+    from: Point,
+    to: Point,
+    width: number,
+    course?: Course,
+    segment = 0,
+    until = segment + 1
+  ) {
+    material.color.setHex(color)
     let count = 0
     const start = course?.knots[segment] ?? 0
-    const end = course && (course.knots[(segment + 1) % course.knots.length] || course.length)
+    const end = course && (course.knots[until % course.knots.length] || course.length)
     const n = end ? Math.min(512, Math.max(12, Math.ceil((end - start) / 2))) : 1
     const dx = to.x - from.x,
       dz = to.z - from.z,
@@ -94,8 +103,8 @@ function strip(color: number) {
 }
 
 export class ForgePreview extends T.Group {
-  private incoming = strip(0xff631e)
-  private outgoing = strip(0x48f8c5)
+  private incoming = strip(97)
+  private outgoing = strip(96)
   private cursor = new T.Mesh(
     new T.TorusGeometry(1, 0.16, 8, 24),
     new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true, toneMapped: false })
@@ -108,6 +117,7 @@ export class ForgePreview extends T.Group {
   }
   showCursor(p: Point, camera: T.PerspectiveCamera, color: number) {
     this.incoming.mesh.visible = this.outgoing.mesh.visible = false
+    this.cursor.visible = true
     this.cursor.position.set(p.x, p.h, p.z)
     this.cursor.material.color.setHex(color)
     this.cursor.quaternion.copy(camera.quaternion)
@@ -115,7 +125,22 @@ export class ForgePreview extends T.Group {
     this.visible = true
   }
   showRoute(points: Point[], width: number, at: number, course?: Course) {
-    if (at) this.incoming.draw(points[at - 1], points[at], width, course, at - 1)
-    if (points.length > 2) this.outgoing.draw(points[at], points[(at + 1) % points.length], width, course, at)
+    if (at) this.incoming.draw(colors.next, points[at - 1], points[at], width, course, at - 1)
+    if (points.length > 2)
+      this.outgoing.draw(colors.ready, points[at], points[(at + 1) % points.length], width, course, at)
+  }
+  showPiece({ track, course, from, to, problem, ready }: Placement) {
+    this.showReturn(track, course, ready)
+    const color = problem ? colors.blocked : colors.next
+    this.incoming.draw(color, track.points[from], track.points[to], track.width, course, from, to)
+    this.incoming.mesh.visible = !!course
+    if (problem) this.outgoing.mesh.visible = false
+  }
+  showReturn({ points, width }: Track, course: Course | undefined, ready: boolean) {
+    const last = points.length - 1
+    this.cursor.visible = this.incoming.mesh.visible = false
+    this.outgoing.draw(ready ? colors.ready : colors.unfinished, points[last], points[0], width, course, last)
+    this.outgoing.mesh.visible = !!course
+    this.visible = true
   }
 }
