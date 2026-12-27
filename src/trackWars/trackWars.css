@@ -48,6 +48,21 @@
   font: 700 1.1em var(--digits);
   color: white;
 }
+.wars-barrier .verdict {
+  font: 700 1.1em var(--digits);
+  white-space: nowrap;
+  color: #48f8c5;
+}
+.wars-barrier .rejected .verdict {
+  color: #ff6b76;
+}
+.wars-barrier .choice.lead .verdict {
+  color: white;
+}
+.sub.wars-barrier .pane .choice.rejected.lead {
+  border-color: #ff2d3d;
+  background: linear-gradient(105deg, #7c101c, #5c0e18e6);
+}
 .sketch {
   width: 4.6em;
   height: 4.6em;

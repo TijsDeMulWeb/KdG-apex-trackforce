@@ -6,6 +6,12 @@ export type Split = {
   recovered: boolean
 }
 
+/** Distances of the timing gates that every lap gets, about 155 m apart. */
+export function spreadGates(length: number) {
+  const sectors = Math.max(4, Math.min(24, Math.round(length / 155)))
+  return Array.from({ length: sectors - 1 }, (_, i) => ((i + 1) * length) / sectors)
+}
+
 /** Indexes of the two distinct gates that close sectors one and two. */
 export function sectorGates(gates: number[], length: number): [number, number] {
   const nearest = (target: number, from: number, to: number) => {

@@ -4,6 +4,7 @@ import { escapeText } from '../save'
 import { clock } from '../types'
 import { btn, ib, icon } from '../ui'
 import type { DraftPiece, Extension } from './circuit'
+import type { Hazard } from './hazards'
 import { rounds, type Match } from './match'
 import { sketch } from './sketch'
 
@@ -19,6 +20,10 @@ const notes: Record<DraftPiece, string> = {
   jump: 'Ramp and landing',
   loop: 'Enter at 120 km/h',
 }
+const sides = {
+  left: { label: 'Left side', icon: 'ArrowLeft' },
+  right: { label: 'Right side', icon: 'ArrowRight' },
+} as const
 const screen = (cls: string, head: string, body: string) =>
   `<main class="sub wars ${cls} show"><div class="shade"></div>
   <div class="pagehead">${ib('back', 'Back', 'ArrowLeft')}<div>${head}</div></div>
@@ -56,14 +61,35 @@ function card({ id, placement, preset }: Extension, i: number, picked: boolean) 
     ${icon(icons[id])}<div><h3>${pieces[id].label}</h3><span>${preset ? 'Always fits' : notes[id]}</span></div>
     <span class="lap">${(course!.length / 1000).toFixed(2)} km</span>${sketch(course!, from, to)}</button>`
 }
-export function draftScreen(match: Match, picked: number) {
+const turnHead = (match: Match, task: string) => {
   const seat = ((match.piece - 1) % match.names.length) + 1
+  return `<small>${roundOf(match)} · Piece ${seat} of ${match.names.length}</small><h1>${escapeText(match.name)}, ${task}</h1>`
+}
+export function draftScreen(match: Match, picked: number) {
   return screen(
     'wars-draft',
-    `<small>${roundOf(match)} · Piece ${seat} of ${match.names.length}</small><h1>${escapeText(match.name)}, add a piece</h1>`,
+    turnHead(match, 'add a piece'),
     `<p class="legend"><i></i>New piece <i class="back"></i>Way back to the start</p>
     ${match.offers.map((offer, i) => card(offer, i, i === picked)).join('')}
     ${btn('wars-place', 'Place piece', 'Check', 'btn primary')}`
+  )
+}
+
+function barrierCard({ side, problem }: Hazard, i: number, picked: boolean) {
+  return `<button class="choice ${picked ? 'lead' : ''} ${problem ? 'rejected' : ''}" data-action="wars-side-${i}" aria-pressed="${picked}">
+    ${icon(sides[side].icon)}<div><h3>${sides[side].label}</h3><span>${problem || 'One lane stays clear.'}</span></div>
+    <span class="verdict">${problem ? 'Not allowed' : 'Fits'}</span></button>`
+}
+export function barrierScreen(match: Match, picked: number) {
+  const { hazards } = match
+  const place = btn('wars-block', 'Place barrier', 'Check', 'btn primary')
+  return screen(
+    'wars-draft wars-barrier',
+    turnHead(match, 'add a barrier?'),
+    `<p class="legend">Everyone drives past it, in this round and the later ones.</p>
+    ${hazards.map((hazard, i) => barrierCard(hazard, i, i === picked)).join('')}
+    ${hazards[picked].problem ? place.replace('<button', '<button disabled') : place}
+    ${btn('wars-skip', 'Skip', 'ArrowRight')}`
   )
 }
 

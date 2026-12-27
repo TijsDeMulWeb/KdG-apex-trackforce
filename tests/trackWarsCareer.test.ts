@@ -78,7 +78,10 @@ test('A match turn neither uses nor changes nor syncs the progress of a signed i
 
   const match = new Match(['<i>Ada</i>', 'Bo'], seeded(1))
   // The simple driver below cannot keep up speed for a vertical loop.
-  while (match.phase === 'build') match.place(match.offers.find((o) => o.id !== 'loop')!)
+  while (match.phase === 'build') {
+    match.place(match.offers.find((o) => o.id !== 'loop')!)
+    match.skip()
+  }
   const report = (time: number | null) => match.finishTurn(time)
 
   const first = start(turnEvent(match, report))

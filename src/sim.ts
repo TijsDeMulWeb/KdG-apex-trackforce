@@ -3,7 +3,7 @@ import { footprint } from './obstacles'
 import type { Course } from './course'
 import { Driver, DT, angleDiff, offset, type Controls, type Section } from './simVehicle'
 import type { Damage, Upgrades } from './parts'
-import { Sectors, sectorGates } from './racing/sectors'
+import { Sectors, sectorGates, spreadGates } from './racing/sectors'
 export { Driver, type Controls } from './simVehicle'
 
 export type RaceOptions = {
@@ -29,9 +29,9 @@ const NAMES = [
   'J. Silva',
   'B. Moreau',
 ]
-const HALF_WIDTH = 0.985,
-  HALF_LENGTH = 2.24,
-  PASSING_ROOM = 3.5
+export const HALF_WIDTH = 0.985,
+  HALF_LENGTH = 2.24
+const PASSING_ROOM = 3.5
 type Body = { x: number; z: number; yaw: number }
 type Obstacle = Body & {
   y: number
@@ -155,8 +155,7 @@ export class Simulation {
       (track.weather === 'rain' ? 0.79 : 1) *
       (track.surface === 'gravel' ? 0.73 : track.surface === 'concrete' ? 0.95 : 1)
     // Merge user-placed gates with sector gates. A gate near the finish is redundant.
-    const sectors = clamp(Math.round(length / 155), 4, 24)
-    for (let i = 1; i < sectors; i++) this.checkpoints.push((i * length) / sectors)
+    this.checkpoints.push(...spreadGates(length))
     for (const prop of track.props) {
       const nearest = course.nearest(prop.x, prop.z, prop.h)
       if (prop.kind === 'checkpoint') {

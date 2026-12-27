@@ -80,11 +80,50 @@ async function fullMatch() {
     await act('wars-ready').click()
     await loaded()
     if (!heads++) await snap('wars-lap')
+    else if (heads === 2) {
+      // The second driver on the way to the barrier that the first one placed.
+      await page.waitForFunction(() => document.querySelector('#time').textContent >= '00:03.900')
+      await page.screenshot({ path: '.test/wars-barrier-next-driver.jpg', quality: 94 })
+    }
     const road = await page.locator('.hud polygon').first().getAttribute('points')
     await page.locator('.turn-time').waitFor({ timeout: 110000 })
     const time = await text(page, '.turn-time')
     await act('exit').click()
     return { road, time }
+  }
+
+  const plain = '.choice:not(:has-text("Loop"), :has-text("Jump"))'
+  let placed = 0,
+    rejected = 0
+  // The autopilot cannot back away from a barrier it ran wide into, so give it straight road.
+  const drivable = async () => {
+    const straight = page.locator('.choice:has-text("Straight"), .choice:has-text("Climb")')
+    return (await straight.count()) ? straight.first() : page.locator(plain).first()
+  }
+  /** Confirms the shown barrier when it is legal and skips otherwise. */
+  const barrier = async (round, seat) => {
+    assert.match(await text(page, '.pagehead h1'), /add a barrier/i)
+    assert.equal(await page.locator('.wars-barrier .choice').count(), 2)
+    const confirm = act('wars-block')
+    const bad = page.locator('.choice.rejected').first()
+    if (await bad.count()) {
+      await bad.click()
+      assert.ok(await confirm.isDisabled(), 'A rejected place cannot be confirmed')
+      assert.match(await text(page, '.choice.rejected.lead'), /not allowed/i)
+      if (!rejected++) await snap('wars-barrier-rejected')
+      // Neither a forced click nor the keyboard gets it through.
+      await confirm.click({ force: true })
+      await key('Enter')
+      assert.match(await text(page, '.pagehead h1'), /add a barrier/i)
+    }
+    const good = page.locator('.choice:not(.rejected)')
+    // Round 1 is driven, so its second builder skips. That leaves one known barrier.
+    if ((await good.count()) && !(round === 1 && seat)) {
+      await good.first().click()
+      assert.ok(await confirm.isEnabled())
+      if (!placed++) await snap('wars-barrier-legal')
+      await confirm.click()
+    } else await act('wars-skip').click()
   }
 
   for (let round = 1; round <= 5; round++) {
@@ -105,12 +144,20 @@ async function fullMatch() {
         assert.equal(await act('wars-pick-1').getAttribute('aria-pressed'), 'true')
         await key('ArrowDown')
         await key('ArrowDown')
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.action), 'wars-place')
+        // Which pieces are dealt depends on the drawing code too, so choose one that can be driven.
+        await (await drivable()).click()
+        await act('wars-place').focus()
         await key('Enter')
       } else {
-        // The autopilot reads a flat map, so keep it out of vertical loops.
-        await page.locator('.choice:not(:has-text("Loop"))').first().click()
+        // A jump or a loop has no room for a barrier, which shows a rejection.
+        const stunt = page.locator('.choice:has-text("Loop"), .choice:has-text("Jump")')
+        const unfair = round > driven && !rejected && (await stunt.count())
+        // The autopilot reads a flat map, so keep driven rounds out of vertical loops.
+        await (unfair ? stunt.first() : await drivable()).click()
         await act('wars-place').click()
       }
+      await barrier(round, i)
     }
     assert.match(await text(page, '.handoff h2'), new RegExp('to ' + order[0], 'i'))
     if (round <= driven) {
@@ -132,6 +179,7 @@ async function fullMatch() {
     if (round === 5) await snap('wars-last-round')
     await act('wars-next').click()
   }
+  assert.ok(placed >= 2 && rejected, `${placed} barriers placed, ${rejected} rejections seen`)
   assert.match(await text(page, '.final h2'), /wins|share the win/i)
   const totals = await page.locator('.final tbody td:last-child').allInnerTexts()
   const sum = totals.reduce((a, b) => a + Number(b), 0)
@@ -198,14 +246,23 @@ async function phoneParty() {
   await snap('wars-landscape-draft')
   await page.setViewportSize({ width: 390, height: 844 })
   await act('wars-place').tap()
+  await inside('.wars-barrier .choice, .wars-barrier .primary, [data-action="wars-skip"], .pagehead h1')
+  await snap('wars-phone-barrier')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await inside('.wars-barrier .choice, .wars-barrier .primary, [data-action="wars-skip"], .pagehead h1')
+  await snap('wars-landscape-barrier')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await act('wars-skip').tap()
   // The gamepad walks to the second card and then to the button.
   await press(13)
   await press(13)
   assert.equal(await act('wars-pick-1').getAttribute('aria-pressed'), 'true')
   for (const button of [13, 13, 0]) await press(button)
+  await act('wars-skip').tap()
   for (const name of ['Cy', 'Di']) {
     assert.match(await text(page, '.pagehead h1'), new RegExp('^' + name, 'i'))
     await act('wars-place').tap()
+    await act('wars-skip').tap()
   }
 
   // The first driver still holds the throttle while handing over.

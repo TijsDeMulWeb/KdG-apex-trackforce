@@ -11,6 +11,7 @@ import {
 } from '../forge/pieces'
 import { inspectTrack, limits, trackLength } from '../save'
 import { mod, type Point, type Track } from '../types'
+import { barriersStand } from './hazards'
 import { returnNodes } from './returnRoad'
 
 /** Longest lap a match may grow to, in meters. */
@@ -95,7 +96,7 @@ export function extend(circuit: Circuit, id: DraftPiece, remaining = 0): Extensi
   const track = close(built)
   if (!track) return
   const next = { built, track }
-  if (!leavesRoom(next, id, remaining) || inspectTrack(track)) return
+  if (!leavesRoom(next, id, remaining) || inspectTrack(track) || !barriersStand(next)) return
   const course: Course | undefined = coursePreview(track)
   return { id, circuit: next, placement: { ...placement, track, course, closes: false, ready: true } }
 }

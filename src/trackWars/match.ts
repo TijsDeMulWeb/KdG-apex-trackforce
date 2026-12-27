@@ -1,9 +1,10 @@
 import { starterCircuit, type Circuit, type Extension } from './circuit'
 import { drawExtensions, type Random } from './draft'
+import { proposeBarriers, withBarrier, type Hazard } from './hazards'
 import { scoreRound, type Result, type Turn } from './scoring'
 
 export const rounds = 5
-export type Phase = 'build' | 'drive' | 'scores' | 'final'
+export type Phase = 'build' | 'barrier' | 'drive' | 'scores' | 'final'
 
 /** One match on one device. Nothing here is stored or touches the driver profile. */
 export class Match {
@@ -11,6 +12,8 @@ export class Match {
   phase: Phase = 'build'
   circuit: Circuit = starterCircuit()
   offers: Extension[]
+  /** Places for a barrier on the piece that was just built. */
+  hazards: Hazard[] = []
   results: Result[] = []
   /** Points per round, by player. */
   readonly history: number[][] = []
@@ -52,10 +55,17 @@ export class Match {
   place(offer: Extension) {
     if (this.phase !== 'build' || !this.offers.includes(offer)) return
     this.circuit = offer.circuit
-    if (this.lastTurn()) {
-      this.phase = 'drive'
-      this.offers = []
-    } else this.offers = this.draw()
+    this.offers = []
+    this.hazards = proposeBarriers(this.circuit, offer.placement.from)
+    this.phase = 'barrier'
+  }
+  block(hazard: Hazard) {
+    if (this.phase !== 'barrier' || !this.hazards.includes(hazard) || hazard.problem) return
+    this.circuit = withBarrier(this.circuit, hazard.barrier)
+    this.endBuild()
+  }
+  skip() {
+    if (this.phase === 'barrier') this.endBuild()
   }
   finishTurn(time: number | null) {
     if (this.phase !== 'drive') return
@@ -82,6 +92,14 @@ export class Match {
     return new Match(this.names, this.random)
   }
 
+  private endBuild() {
+    this.hazards = []
+    if (this.lastTurn()) this.phase = 'drive'
+    else {
+      this.phase = 'build'
+      this.offers = this.draw()
+    }
+  }
   private lastTurn() {
     this.turn = (this.turn + 1) % this.names.length
     return this.turn === 0

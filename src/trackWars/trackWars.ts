@@ -3,9 +3,11 @@ import type { Input } from '../input'
 import type { EventSpec } from '../race'
 import { toast, ui } from '../ui'
 import type { Extension } from './circuit'
+import type { Hazard } from './hazards'
 import { Match } from './match'
 import { Overview } from './overview'
 import {
+  barrierScreen,
   draftScreen,
   finalScreen,
   handoffScreen,
@@ -26,6 +28,7 @@ export class TrackWars {
   private match?: Match
   private picked = 0
   private shownOffers?: Extension[]
+  private shownHazards?: Hazard[]
   private count = seats[0]
   private names = Array.from({ length: Math.max(...seats) }, (_, seat) => seatName(seat))
   private overview: Overview
@@ -40,7 +43,7 @@ export class TrackWars {
     // Walking through the cards with keys or a gamepad previews them.
     ui.addEventListener('focusin', (ev) => {
       const id = (ev.target as HTMLElement).dataset.action
-      if (this.active && id?.startsWith('wars-pick-')) this.pick(Number(id.split('-')[2]))
+      if (this.active && /^wars-(pick|side)-/.test(id ?? '')) this.pick(Number(id!.split('-')[2]))
     })
   }
   open() {
@@ -55,7 +58,9 @@ export class TrackWars {
       return
     }
     if (match.phase === 'build') this.draft(match)
+    else if (match.phase === 'barrier') this.barrier(match)
     else if (match.phase === 'drive') {
+      if (this.overview.active) this.overview.standing(match.circuit)
       this.input.handOver()
       ui.innerHTML = handoffScreen(match)
     } else ui.innerHTML = match.phase === 'scores' ? scoresScreen(match) : finalScreen(match)
@@ -67,8 +72,14 @@ export class TrackWars {
     else if (verb === 'exit') this.leave()
     else if (verb === 'stay') this.show()
     else if (!match) this.setup(verb, Number(value))
-    else if (verb === 'pick') this.pick(Number(value))
-    else if (verb === 'place') {
+    else if (verb === 'pick' || verb === 'side') this.pick(Number(value))
+    else if (verb === 'block') {
+      match.block(match.hazards[this.picked])
+      this.show()
+    } else if (verb === 'skip') {
+      match.skip()
+      this.show()
+    } else if (verb === 'place') {
       match.place(match.offers[this.picked])
       this.show()
     } else if (verb === 'ready' && match.phase === 'drive') this.ready(match)
@@ -109,15 +120,33 @@ export class TrackWars {
     ui.innerHTML = draftScreen(match, this.picked)
     this.overview.show(match.offers[this.picked])
   }
+  private barrier(match: Match) {
+    if (this.shownHazards !== match.hazards || !this.overview.active) {
+      this.shownHazards = match.hazards
+      this.picked = Math.max(
+        0,
+        match.hazards.findIndex((hazard) => !hazard.problem)
+      )
+      this.overview.openBarriers(match.circuit, match.hazards)
+    }
+    ui.innerHTML = barrierScreen(match, this.picked)
+    this.overview.showBarrier(match.hazards[this.picked])
+  }
   private pick(index: number) {
-    const offer = this.match?.offers[index]
-    if (!offer || index === this.picked) return
+    const { match } = this
+    const offer = match?.offers[index],
+      hazard = match?.hazards[index]
+    if ((!offer && !hazard) || index === this.picked) return
     this.picked = index
     ui.querySelectorAll('.choice').forEach((card, i) => {
       card.classList.toggle('lead', i === index)
       card.setAttribute('aria-pressed', String(i === index))
     })
-    this.overview.show(offer)
+    if (offer) this.overview.show(offer)
+    if (hazard) {
+      ui.querySelector<HTMLButtonElement>('[data-action="wars-block"]')!.disabled = !!hazard.problem
+      this.overview.showBarrier(hazard)
+    }
   }
   private ready(match: Match) {
     this.overview.close()
@@ -136,7 +165,7 @@ export class TrackWars {
   private leave() {
     this.overview.close()
     this.active = false
-    this.match = this.shownOffers = undefined
+    this.match = this.shownOffers = this.shownHazards = undefined
     this.exit()
   }
 }
