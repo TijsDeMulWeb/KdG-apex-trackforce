@@ -95,7 +95,7 @@ Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It w
 
 - `./vendor/bin/pest` covers the Laravel routes.
 - `npm test` covers driving, drifting, upgrades, nitro, damage and repair, profile migration, the Blender meshes, circuit editing, timing, validation and JSON round trips.
-- `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
+- `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 
 ## Art sources
