@@ -145,7 +145,9 @@ try {
   await loaded(linked)
   await act(linked, 'shared')
   await linked.locator('.hud').waitFor({ timeout: 30000 })
-  await linked.goto(harbor.url)
+  // Driving asks the same link for JSON, which going back must not show.
+  await linked.goto(url + '/login')
+  await linked.goBack()
   await loaded(linked)
 
   await act(guest, 'community')

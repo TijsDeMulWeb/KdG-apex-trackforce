@@ -21,7 +21,8 @@ type Screen = { view: string; shared(circuit: SharedCircuit): void }
 const unreachable = 'Community could not be reached. Try again.'
 const gone = 'This circuit was withdrawn by its driver.'
 
-const request = (url: string) => fetch(url, { headers: { Accept: 'application/json' } })
+/** A shared link answers a page or JSON. Stored JSON would show up when the browser goes back to it. */
+const request = (url: string) => fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
 
 const note = (message: string, extra = '') => `<p class="note" role="status">${message}</p>${extra}`
 
