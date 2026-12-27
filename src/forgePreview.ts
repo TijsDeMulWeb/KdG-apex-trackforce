@@ -1,9 +1,10 @@
 import * as T from 'three'
-import type { Course } from './course'
+import type { Course, Sample } from './course'
+import { headroom } from './forge/checks'
 import type { Placement } from './forge/pieces'
 import type { Point, Track } from './types'
 
-const colors = { next: 0xff631e, blocked: 0xff2d3d, ready: 0x48f8c5, unfinished: 0xb9cbe6 }
+const colors = { next: 0xff631e, blocked: 0xff2d3d, ready: 0x48f8c5, unfinished: 0xb9cbe6, air: 0x68dcff }
 
 export function directionArrows(course: Course, hidden = -1) {
   const { knots, length } = course
@@ -102,21 +103,81 @@ function strip(order: number) {
   return { mesh, draw }
 }
 
+function lines(name: string) {
+  const object = new T.LineSegments(
+    new T.BufferGeometry(),
+    new T.LineBasicMaterial({
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  )
+  object.name = name
+  object.frustumCulled = false
+  object.renderOrder = 99
+  function draw(color: number, ends: number[]) {
+    object.material.color.setHex(color)
+    object.geometry.dispose()
+    object.geometry.setAttribute('position', new T.Float32BufferAttribute(ends, 3))
+    object.visible = ends.length > 0
+  }
+  return { object, draw }
+}
+
+// Points along the road between two distances, including both.
+function along(course: Course, start: number, end: number, spacing: number) {
+  const n = Math.max(1, Math.ceil((end - start) / spacing))
+  return Array.from({ length: n + 1 }, (_, i) => course.at(start + ((end - start) * i) / n))
+}
+
+const sides = (s: Sample) =>
+  [-1, 1].map((f) => [s.x - (f * s.dz * s.width) / 2, s.z + (f * s.dx * s.width) / 2])
+
+// Posts from the raised road down to ground level.
+function postEnds(course: Course, from: number, to: number) {
+  return along(course, course.knots[from], course.knots[to], 10)
+    .filter((s) => s.loop === undefined && s.y > 0.5)
+    .flatMap((s) => sides(s).flatMap(([x, z]) => [x, s.y, z, x, 0, z]))
+}
+
+// The air above a landing that has to stay clear.
+function clearanceEnds(course: Course, landing: number) {
+  const next = course.knots[(landing + 1) % course.knots.length] || course.length
+  const frame = along(course, course.knots[landing], next, 20).map((s) => ({
+    road: sides(s).map(([x, z]) => [x, s.y, z]),
+    top: sides(s).map(([x, z]) => [x, s.y + headroom, z]),
+  }))
+  return frame.flatMap(({ road, top }, i) => [
+    ...[0, 1].flatMap((side) => [...road[side], ...top[side]]),
+    ...top.flat(),
+    ...(i ? [0, 1].flatMap((side) => [...frame[i - 1].top[side], ...top[side]]) : []),
+  ])
+}
+
 export class ForgePreview extends T.Group {
   private incoming = strip(97)
   private outgoing = strip(96)
+  private landing = strip(98)
+  private heights = lines('heights')
+  private clearance = lines('clearance')
   private cursor = new T.Mesh(
     new T.TorusGeometry(1, 0.16, 8, 24),
     new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true, toneMapped: false })
   )
   constructor() {
     super()
+    this.landing.mesh.name = 'landing'
     this.add(this.cursor, this.incoming.mesh, this.outgoing.mesh)
+    this.add(this.landing.mesh, this.heights.object, this.clearance.object)
+    this.hideStunt()
     this.cursor.renderOrder = 105
     this.visible = false
   }
   showCursor(p: Point, camera: T.PerspectiveCamera, color: number) {
     this.incoming.mesh.visible = this.outgoing.mesh.visible = false
+    this.hideStunt()
     this.cursor.visible = true
     this.cursor.position.set(p.x, p.h, p.z)
     this.cursor.material.color.setHex(color)
@@ -129,16 +190,31 @@ export class ForgePreview extends T.Group {
     if (points.length > 2)
       this.outgoing.draw(colors.ready, points[at], points[(at + 1) % points.length], width, course, at)
   }
-  showPiece({ track, course, from, to, problem, ready }: Placement) {
+  private hideStunt() {
+    this.landing.mesh.visible = this.heights.object.visible = this.clearance.object.visible = false
+  }
+  private showStunt({ track, course, from, to, landing, problem }: Placement) {
+    if (!course) return
+    this.heights.draw(problem ? colors.blocked : colors.next, postEnds(course, from, to))
+    if (landing === undefined) return
+    const color = problem ? colors.blocked : colors.air
+    const end = track.points[(landing + 1) % track.points.length]
+    this.landing.draw(color, track.points[landing], end, track.width, course, landing)
+    this.clearance.draw(color, clearanceEnds(course, landing))
+  }
+  showPiece(placement: Placement) {
+    const { track, course, from, to, problem, ready } = placement
     this.showReturn(track, course, ready)
     const color = problem ? colors.blocked : colors.next
     this.incoming.draw(color, track.points[from], track.points[to], track.width, course, from, to)
     this.incoming.mesh.visible = !!course
     if (problem) this.outgoing.mesh.visible = false
+    this.showStunt(placement)
   }
   showReturn({ points, width }: Track, course: Course | undefined, ready: boolean) {
     const last = points.length - 1
     this.cursor.visible = this.incoming.mesh.visible = false
+    this.hideStunt()
     this.outgoing.draw(ready ? colors.ready : colors.unfinished, points[last], points[0], width, course, last)
     this.outgoing.mesh.visible = !!course
     this.visible = true

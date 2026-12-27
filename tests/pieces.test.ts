@@ -9,17 +9,29 @@ import {
   starterTrack,
   type PieceId,
 } from '../src/forge/pieces'
+import { headroom } from '../src/forge/checks'
 import { gateAt } from '../src/forgeLayout'
 import { ForgePreview } from '../src/forgePreview'
-import { inspectTrack, readTrack } from '../src/save'
+import { inspectTrack, limits, readTrack } from '../src/save'
 import { Simulation } from '../src/sim'
-import { BufferAttribute, Mesh } from 'three'
+import { BufferAttribute, Line3, LineSegments, Mesh, Vector3 } from 'three'
 import { templates, tracks } from '../src/tracks'
-import { mod, type Track } from '../src/types'
+import { mod, type Point, type Track } from '../src/types'
 
 const ids = Object.keys(pieces) as PieceId[]
 const oval: PieceId[] = ['right', 'straight', 'right', 'straight', 'straight', 'right', 'straight', 'right']
 
+function distanceToRoad({ samples }: Course, x: number, y: number, z: number) {
+  const point = new Vector3(x, y, z),
+    closest = new Vector3()
+  return Math.min(
+    ...samples.map((a, i) => {
+      const b = samples[(i + 1) % samples.length]
+      const line = new Line3(new Vector3(a.x, a.y, a.z), new Vector3(b.x, b.y, b.z))
+      return line.closestPointToPoint(point, true, closest).distanceTo(point)
+    })
+  )
+}
 function build(track: Track, route: PieceId[]) {
   for (const id of route) {
     const placement = placePiece(track, id)!
@@ -35,7 +47,7 @@ function turn(a: number, b: number) {
 function pointing(heading: number): Track {
   const track = starterTrack()
   const [x, z] = [-Math.sin(heading), -Math.cos(heading)]
-  track.points = [0, 50, 90].map((run) => ({ x: x * run + 20, z: z * run - 30, h: 6 }))
+  track.points = [0, 50, 90].map((run) => ({ x: x * run + 20, z: z * run - 30, h: 12 }))
   return track
 }
 
@@ -48,12 +60,12 @@ test('Pieces join at the exit of the last road in any direction', () => {
       assert.ok(turn(entry.heading, heading) < 1e-3)
       const { track: next, from, to, problem } = placePiece(track, id)!
       assert.equal(problem, '')
-      const { x, z, heading: bend } = pieces[id].exit
+      const { x, z, h, heading: bend } = pieces[id].exit
       const exit = exitPose(next.points)!
       assert.ok(turn(exit.heading, heading + bend) < 1e-3)
       assert.ok(Math.abs(exit.x - entry.x - x * Math.cos(heading) - z * Math.sin(heading)) < 0.01)
       assert.ok(Math.abs(exit.z - entry.z + x * Math.sin(heading) - z * Math.cos(heading)) < 0.01)
-      assert.equal(exit.h, 6)
+      assert.equal(exit.h, 12 + h)
       assert.deepEqual([from, to], [2, next.points.length - 1])
     }
   }
@@ -90,7 +102,8 @@ test('The previewed strip lies on the road that is placed', () => {
     const preview = new ForgePreview()
     preview.showPiece(placement)
     const strips = preview.children.filter(
-      (o): o is Mesh => o instanceof Mesh && o.visible && o.geometry.drawRange.count < Infinity
+      (o): o is Mesh =>
+        o instanceof Mesh && o.visible && o.name !== 'landing' && o.geometry.drawRange.count < Infinity
     )
     assert.equal(strips.length, 2, 'The piece and its return leg are separate')
     const placed = new Course(placePiece(track, id)!.track)
@@ -105,8 +118,7 @@ test('The previewed strip lies on the road that is placed', () => {
       })
       for (let i = 0; i < count; i += 6) {
         const { x, z } = middle(i, i + 1)
-        const s = placed.nearest(x, z, 6)
-        assert.ok(Math.hypot(s.x - x, s.z - z) < 0.1)
+        assert.ok(distanceToRoad(placed, x, (p.getY(i) + p.getY(i + 1)) / 2, z) < 0.1)
       }
       return [middle(0, 1), middle(count - 4, count - 2)]
     })
@@ -212,4 +224,210 @@ test('Older designs load unchanged and can be extended without losing road setti
   assert.equal(next.points[from].type, undefined)
   assert.equal(next.points.at(-1)!.type, 'bridge', 'The return leg keeps its type')
   assert.ok(next.points.slice(from).every((p) => p.w === 18))
+})
+
+// An unfinished route whose end is at the origin, height `h`, heading towards -z.
+function ending(h = 0, before: Point[] = []): Track {
+  const track = starterTrack()
+  track.points = [...before, { x: 0, z: 100, h }, { x: 0, z: 0, h }]
+  track.start = 0
+  return track
+}
+function preview(track: Track, id: PieceId) {
+  const view = new ForgePreview()
+  view.showPiece(placePiece(track, id)!)
+  return view
+}
+function vertices(view: ForgePreview, name: string) {
+  const object = view.getObjectByName(name) as Mesh | LineSegments
+  if (!object.visible) return []
+  const p = object.geometry.getAttribute('position') as BufferAttribute
+  const count = Math.min(p.count, object.geometry.drawRange.count)
+  return Array.from({ length: count }, (_, i) => ({ x: p.getX(i), y: p.getY(i), z: p.getZ(i) }))
+}
+
+test('Stunt pieces put each section type on the node where that section begins', () => {
+  const track = ending(12)
+  const join = track.points.length - 1
+  const added = (id: PieceId) => placePiece(track, id)!.track.points.slice(join)
+  for (const [id, rise] of [
+    ['climb', 8],
+    ['descent', -8],
+  ] as const) {
+    const nodes = added(id)
+    assert.deepEqual(
+      nodes.map((p) => p.h),
+      [12, 12, 12 + rise, 12 + rise],
+      'A level approach and exit surround the ramp'
+    )
+  }
+
+  const jump = added('jump')
+  assert.deepEqual(
+    jump.map((p) => p.type),
+    [undefined, 'jump', undefined, undefined, undefined]
+  )
+  assert.ok(jump[2].z - jump[3].z >= 100, 'The lip is followed by a landing')
+  assert.equal(placePiece(track, 'jump')!.landing, join + 2)
+
+  const loop = added('loop')
+  assert.deepEqual(
+    loop.map((p) => p.type),
+    [undefined, 'loop', undefined, undefined]
+  )
+  assert.ok(Math.hypot(loop[1].x - loop[2].x, loop[1].z - loop[2].z) >= limits.loopSpan)
+  assert.ok(loop.every((p) => p.h === 12))
+  assert.ok(new Course(placePiece(track, 'loop')!.track).samples.some((s) => s.loop !== undefined))
+})
+
+test('Ramps stop at the height limit and at ground level', () => {
+  const high = placePiece(ending(limits.height - 5), 'climb')!
+  assert.match(high.problem, /above 80 m/)
+  assert.equal(high.at, high.from)
+  assert.equal(placePiece(ending(limits.height - 8), 'climb')!.problem, '')
+  assert.match(placePiece(ending(4), 'descent')!.problem, /below ground/)
+  assert.equal(placePiece(ending(8), 'descent')!.problem, '')
+})
+
+test('A piece that would reach node 1 too steeply is blocked at that join', () => {
+  const track = build(starterTrack(), oval.slice(0, -1))
+  const raise = (h: number) => {
+    const next = structuredClone(track)
+    next.points.slice(5).forEach((p) => (p.h = h))
+    return next
+  }
+  const steep = placePiece(raise(8), 'right')!
+  assert.match(steep.problem, /Too steep where it meets node 1/)
+  assert.equal(steep.at, 0)
+  assert.equal(placePiece(raise(4), 'right')!.problem, '')
+})
+
+test('A road far above node 1 is not a closed circuit', () => {
+  const before = [
+    { x: 0, z: 0, h: 0 },
+    { x: 0, z: -50, h: 0 },
+    { x: 200, z: -50, h: 0 },
+    { x: 200, z: 100, h: 0 },
+  ]
+  const track = ending(12, before)
+  track.points.at(-1)!.z = 5
+  assert.equal(placePiece(track, 'straight')!.problem, '')
+  track.points.slice(-2).forEach((p) => (p.h = 0))
+  assert.match(placePiece(track, 'straight')!.problem, /closed/)
+})
+
+test('A closing loop must stay level', () => {
+  const track = ending(8, [
+    { x: 0, z: -293.5, h: 0 },
+    { x: 0, z: -400, h: 0 },
+  ])
+  const placement = placePiece(track, 'loop')!
+  assert.equal(placement.closes, true)
+  assert.match(placement.problem, /loop needs a level section/i)
+  assert.equal(placement.at, 0)
+})
+
+test('A jump needs clear air above its landing', () => {
+  const crossed = (h: number) =>
+    ending(0, [
+      { x: -100, z: -150, h },
+      { x: 100, z: -150, h },
+      { x: 150, z: 100, h: 0 },
+    ])
+  assert.match(placePiece(crossed(3), 'jump')!.problem, /overlaps/)
+  assert.match(placePiece(crossed(headroom - 3), 'jump')!.problem, /landing needs 10 m of clear air/i)
+  assert.equal(placePiece(crossed(headroom + 2), 'jump')!.problem, '')
+  assert.equal(placePiece(crossed(headroom - 3), 'straight')!.problem, '', 'Only landings need headroom')
+})
+
+test('Later pieces cannot roof over a landing', () => {
+  const bridge = (h: number) => {
+    const track = starterTrack()
+    track.points = [
+      { x: 0, z: 60, h: 0 },
+      { x: 0, z: 0, h: 0, type: 'jump' },
+      { x: 0, z: -45, h: 0 },
+      { x: 0, z: -165, h: 0 },
+      { x: 0, z: -250, h: 0 },
+      { x: 100, z: -250, h },
+      { x: 100, z: -100, h },
+      { x: 40, z: -100, h },
+    ]
+    track.start = 0
+    return track
+  }
+  assert.match(placePiece(bridge(headroom - 3), 'straight')!.problem, /landing needs 10 m/i)
+  assert.equal(placePiece(bridge(headroom + 2), 'straight')!.problem, '')
+})
+
+test('A landing must stay on the map and free of objects', () => {
+  const edge = ending(0)
+  edge.points.forEach((p) => (p.z -= limits.edge - 150))
+  assert.match(placePiece(edge, 'jump')!.problem, /landing leaves the map/i)
+  assert.match(placePiece(edge, 'straight')!.problem, /^$/)
+
+  const track = ending(0)
+  track.props.push({ kind: 'building', x: 2, z: -140, h: 0, yaw: 0, scale: 1 })
+  assert.match(placePiece(track, 'jump')!.problem, /object is in the landing/i)
+  assert.equal(placePiece(track, 'straight')!.problem, '')
+  track.props[0].x = 40
+  assert.equal(placePiece(track, 'jump')!.problem, '')
+})
+
+test('A loop without room is blocked', () => {
+  const track = ending(0, [
+    { x: -100, z: -200, h: 0 },
+    { x: 100, z: -200, h: 0 },
+    { x: 150, z: 100, h: 0 },
+  ])
+  assert.match(placePiece(track, 'loop')!.problem, /overlaps the road near node/)
+})
+
+test('A jump built from pieces lets the car fly and land on the road', () => {
+  const straights = (n: number) => Array<PieceId>(n).fill('straight')
+  const circuit: PieceId[] = [
+    'jump',
+    ...straights(2),
+    'right',
+    'right',
+    'jump',
+    ...straights(4),
+    'right',
+    'right',
+  ]
+  const track = build(starterTrack(), circuit)
+  assert.equal(inspectTrack(track), '')
+  const sim = new Simulation(new Course(track), { car: 0, upgrade: 0, laps: 1, opponents: 0, difficulty: 1 })
+  const go = { throttle: 1, brake: 0, steer: 0, handbrake: false }
+  let flight = 0,
+    height = 0,
+    landed = false
+  for (let i = 0; i < 600 && !landed; i++) {
+    sim.step(1 / 60, go)
+    const p = sim.player
+    if (!p.grounded) {
+      flight = p.airTime
+      height = Math.max(height, p.y)
+    } else if (flight) landed = true
+  }
+  assert.ok(flight > 0.5 && height > 2)
+  assert.ok(landed && sim.player.y < 0.1 && !sim.player.offroad)
+})
+
+test('The preview shows ramp height and the air a landing needs', () => {
+  const posts = vertices(preview(ending(12), 'climb'), 'heights')
+  assert.ok(Math.min(...posts.map((p) => p.y)) === 0 && Math.max(...posts.map((p) => p.y)) === 20)
+  assert.deepEqual(vertices(preview(ending(0), 'straight'), 'heights'), [])
+  assert.deepEqual(vertices(preview(ending(0), 'straight'), 'landing'), [])
+
+  const view = preview(ending(12), 'jump')
+  const zone = vertices(view, 'landing')
+  assert.ok(Math.max(...zone.map((p) => p.z)) <= -89 && Math.min(...zone.map((p) => p.z)) >= -211)
+  assert.ok(Math.max(...zone.map((p) => p.z)) - Math.min(...zone.map((p) => p.z)) > 100)
+  const frame = vertices(view, 'clearance')
+  assert.ok(Math.abs(Math.max(...frame.map((p) => p.y)) - 12 - headroom) < 0.5)
+
+  view.showReturn(starterTrack(), undefined, false)
+  for (const name of ['heights', 'landing', 'clearance'])
+    assert.equal(view.getObjectByName(name)!.visible, false)
 })

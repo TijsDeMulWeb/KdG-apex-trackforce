@@ -1,8 +1,19 @@
 import { btn, icon, type Icon } from '../ui'
-import { pieces, type PieceId, type Placement } from './pieces'
+import { pieces, type Piece, type PieceId, type Placement } from './pieces'
 
-const icons: Record<PieceId, Icon> = { left: 'CornerUpLeft', straight: 'ArrowUp', right: 'CornerUpRight' }
-const ids = Object.keys(pieces) as PieceId[]
+const icons: Record<PieceId, Icon> = {
+  left: 'CornerUpLeft',
+  straight: 'ArrowUp',
+  right: 'CornerUpRight',
+  climb: 'TrendingUp',
+  descent: 'TrendingDown',
+  jump: 'Rainbow',
+  loop: 'RotateCcw',
+}
+const groups: [string, PieceId[]][] = [
+  ['palette', ['left', 'straight', 'right']],
+  ['palette stunts', ['climb', 'descent', 'jump', 'loop']],
+]
 
 export const emptyPanel = `<h3>Pieces</h3>
   <p>Begin with a start straight, then add pieces to its end.</p>
@@ -25,6 +36,13 @@ function guidance(ready: boolean, placement?: Placement) {
   }</p>`
 }
 
+function detail(piece: PieceId, { track, to }: Placement) {
+  const { note, exit }: Piece = pieces[piece]
+  if (!note) return ''
+  const height = exit.h ? ` Ends at ${Math.round(track.points[to].h)} m elevation.` : ''
+  return `<p>${note}${height}</p>`
+}
+
 function controls({ problem }: Placement) {
   return `<div class="flex">
     <button class="btn primary" data-action="commit" ${problem ? 'disabled' : ''}>${icon('Check')}Place piece</button>
@@ -33,10 +51,18 @@ function controls({ problem }: Placement) {
 
 export function piecePanel(ready: boolean, piece?: PieceId, placement?: Placement) {
   return `<h3>Pieces</h3>
-    <div class="palette">${ids
-      .map((id) => btn('piece-' + id, pieces[id].label, icons[id], 'btn ' + (id === piece ? 'active' : '')))
-      .join('')}</div>
+    ${groups
+      .map(
+        ([style, ids]) =>
+          `<div class="${style}">${ids
+            .map((id) =>
+              btn('piece-' + id, pieces[id].label, icons[id], 'btn ' + (id === piece ? 'active' : ''))
+            )
+            .join('')}</div>`
+      )
+      .join('')}
     ${guidance(ready, placement)}
+    ${piece && placement && !placement.problem ? detail(piece, placement) : ''}
     ${placement ? controls(placement) : ''}
     <hr>${btn('starter', 'New starter', 'Plus')}`
 }

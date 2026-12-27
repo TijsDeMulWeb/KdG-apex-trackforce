@@ -1,13 +1,10 @@
-import type { Course, Sample } from '../course'
+import type { Course } from '../course'
 import { anchorGates, coursePreview } from '../forgeLayout'
-import { inspectTrack } from '../save'
+import { inspectTrack, limits } from '../save'
 import { freshTrack } from '../tracks'
-import { mod, type Point, type Track } from '../types'
+import type { Point, Track } from '../types'
+import { gap, headingTo, headroom, overlap, placementProblem, returnsStraight } from './checks'
 
-const minSpacing = 9
-const maxNodes = 120
-const maxLength = 9000
-const edge = 2500
 const bendRadius = 45
 // Every piece ends straight, so the last two nodes always give its exit heading.
 const runOut = 15
@@ -15,14 +12,18 @@ const runOut = 15
 /** Heading 0 points towards -z. A left turn increases it, matching prop yaw. */
 export type Pose = { x: number; z: number; h: number; heading: number }
 /** Local coordinates start at the entry, facing -z. Points leave out the shared entry node. */
-export type Piece = { label: string; points: Point[]; exit: Pose }
+export type Piece = { label: string; points: Point[]; exit: Pose; note?: string }
 export type Placement = {
   track: Track
   course?: Course
   /** The new road runs from node `from` to node `to`. The return leg follows it. */
   from: number
   to: number
+  /** The section after a new jump starts at this node. */
+  landing?: number
   problem: string
+  /** The node where the problem is explained. */
+  at: number
   closes: boolean
   /** The draft, including its return leg, passes every circuit check. */
   ready: boolean
@@ -42,10 +43,37 @@ function bend(label: string, side: 1 | -1): Piece {
   return { label, points: [...arc, end], exit: { ...end, heading: (-side * Math.PI) / 2 } }
 }
 
+type Section = { run: number; rise?: number; type?: Point['type'] }
+
+/** A straight stunt. The level approach lets every section type start on a node of its own. */
+function stunt(label: string, note: string, approach: number, sections: Section[]): Piece {
+  let z = -approach,
+    h = 0
+  const points: Point[] = [{ x: 0, z, h }]
+  for (const { run, rise = 0, type } of sections) {
+    if (type) points.at(-1)!.type = type
+    z -= run
+    h += rise
+    points.push({ x: 0, z, h })
+  }
+  const end = { x: 0, z: z - runOut, h }
+  return { label, note, points: [...points, end], exit: { ...end, heading: 0 } }
+}
+
 export const pieces = {
   left: bend('Left bend', -1),
   straight: straight(),
   right: bend('Right bend', 1),
+  climb: stunt('Climb', 'Climbs 8 m.', 30, [{ run: 60, rise: 8 }]),
+  descent: stunt('Descent', 'Drops 8 m.', 30, [{ run: 60, rise: -8 }]),
+  jump: stunt('Jump', `Keep ${headroom} m above the landing clear.`, 45, [
+    { run: 45, type: 'jump' },
+    { run: 120 },
+  ]),
+  // A spare meter keeps the loop long enough after its ends are rounded to millimeters.
+  loop: stunt('Loop', 'Enter at 120 km/h and keep the throttle down.', 45, [
+    { run: limits.loopSpan + 1, type: 'loop' },
+  ]),
 } satisfies Record<string, Piece>
 export type PieceId = keyof typeof pieces
 
@@ -55,9 +83,6 @@ export function starterTrack(): Track {
   return { ...freshTrack(), points, start: 2 }
 }
 
-const headingTo = (a: Point, b: Point) => Math.atan2(a.x - b.x, a.z - b.z)
-const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
-const turnBetween = (a: number, b: number) => Math.abs(mod(a - b + Math.PI, Math.PI * 2) - Math.PI)
 const millimeters = (v: number) => Math.round(v * 1000) / 1000 || 0
 
 export function exitPose(points: Point[]): Pose | undefined {
@@ -78,55 +103,6 @@ function snapTo(entry: Pose, piece: Piece): Point[] {
   }))
 }
 
-function returnsStraight(points: Point[]) {
-  const last = points.at(-1)!,
-    approach = headingTo(points.at(-2)!, last),
-    departure = headingTo(points[0], points[1]),
-    distance = gap(last, points[0])
-  if (distance >= 30) return false
-  const direct = distance < minSpacing ? departure : headingTo(last, points[0])
-  return turnBetween(approach, direct) < Math.PI / 4 && turnBetween(direct, departure) < Math.PI / 4
-}
-
-/** First sample of `road` that `added` runs into. Neighboring sections of one road are ignored. */
-function overlap(
-  course: Course,
-  added: Sample[],
-  road: Sample[],
-  joinsStart: boolean,
-  clearance: (a: Sample, b: Sample) => number
-) {
-  const distance = (s: Sample) => mod(s.s - course.knots[0], course.length)
-  for (const a of added)
-    for (const b of road) {
-      const limit = clearance(a, b)
-      if (Math.abs(a.y - b.y) >= 5 || Math.hypot(a.x - b.x, a.z - b.z) >= limit) continue
-      const along = Math.abs(distance(a) - distance(b))
-      const near = Math.max(25, limit * 1.5)
-      if (along > near && !(joinsStart && course.length - along <= near)) return b
-    }
-}
-
-function placementProblem(before: Track, track: Track, course: Course | undefined, from: number) {
-  const { points } = track,
-    to = points.length - 1
-  if (returnsStraight(before.points)) return 'The circuit is closed. Undo a piece or reshape it in Move.'
-  if (points.length > maxNodes) return 'Maximum of 120 nodes reached.'
-  if (points.some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > edge)) return 'This piece leaves the map.'
-  const length = points.reduce((sum, p, i) => sum + gap(p, points[(i + 1) % points.length]), 0)
-  if (!course || length > maxLength) return 'This piece makes the circuit longer than 9 km.'
-  const hit = overlap(
-    course,
-    course.samples.filter((s) => s.index >= from && s.index < to),
-    course.samples.filter((s) => s.index < from),
-    returnsStraight(points),
-    (a, b) => (a.width + b.width) / 2
-  )
-  if (hit) return 'This piece overlaps the road near node ' + (hit.index + 1) + '.'
-  if (gap(points[to], points[0]) < minSpacing) return 'This piece meets the start at the wrong angle.'
-  return ''
-}
-
 /** Drafts the track with a piece joined to its last node. The given track is never changed. */
 export function placePiece(before: Track, id: PieceId): Placement | undefined {
   const entry = exitPose(before.points)
@@ -137,9 +113,9 @@ export function placePiece(before: Track, id: PieceId): Placement | undefined {
   const added = snapTo(entry, pieces[id])
   if (join.w) added.forEach((p) => (p.w ??= join.w))
   const all = [...track.points, ...added]
-  const closes = returnsStraight(all) && gap(all.at(-1)!, all[0]) < minSpacing
+  const closes = returnsStraight(all) && gap(all.at(-1)!, all[0]) < limits.spacing
   // Node 1 already marks the join, so leave out the nodes that land on it.
-  if (closes) while (added.length > 1 && gap(added.at(-1)!, all[0]) < minSpacing) added.pop()
+  if (closes) while (added.length > 1 && gap(added.at(-1)!, all[0]) < limits.spacing) added.pop()
   // The last node's section type describes the return leg, which moves to the new exit.
   if (join.type) {
     added.at(-1)!.type ??= join.type
@@ -149,15 +125,21 @@ export function placePiece(before: Track, id: PieceId): Placement | undefined {
   const course = coursePreview(track)
   const previous = coursePreview({ ...before, props: track.props })
   if (course && previous) anchorGates(previous)(course)
-  const problem = placementProblem(before, track, course, from)
+  const to = track.points.length - 1
+  // A closing piece also builds the section back to node 1.
+  const until = closes ? to + 1 : to
+  const jump = track.points.findIndex((p, i) => i >= from && i < until && p.type === 'jump')
+  const found = placementProblem(before, track, course, from, until)
   return {
     track,
     course,
     from,
-    to: track.points.length - 1,
-    problem,
+    to,
+    landing: jump < 0 ? undefined : (jump + 1) % track.points.length,
+    problem: found?.problem ?? '',
+    at: found?.at ?? from,
     closes,
-    ready: !problem && !inspectTrack(track),
+    ready: !found && !inspectTrack(track),
   }
 }
 
@@ -167,7 +149,7 @@ export function returnUnfinished(track: Track, problem = inspectTrack(track)) {
   if (problem.startsWith('Roads overlap')) {
     const course = coursePreview(track)
     const road = course?.samples.filter((s, i) => s.index !== last && i % 2 === 0)
-    return !!course && !!road && !overlap(course, road, road, false, () => 4.5)
+    return !!course && !!road && !overlap(course, road, road, false, () => limits.overlap)
   }
   return Number(/nodes? (\d+)/.exec(problem)?.[1]) === last + 1
 }

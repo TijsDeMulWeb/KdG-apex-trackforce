@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Course } from '../src/course'
 import { loopTrack, tracks } from '../src/tracks'
+import { placePiece, starterTrack, type PieceId } from '../src/forge/pieces'
 import { inspectTrack, readTrack } from '../src/save'
 import { Simulation } from '../src/sim'
 const drive = { throttle: 1, brake: 0, steer: 0, handbrake: false }
@@ -48,4 +49,37 @@ test('rejects short loops, overlapping segments and malformed prop kinds', () =>
       JSON.stringify({ ...tracks[0], props: [{ kind: ['tree'], x: 1, z: 0, h: 0, scale: 1, yaw: 0 }] })
     )
   )
+})
+
+const circuit: PieceId[] = ['loop', 'right', 'right', ...Array<PieceId>(7).fill('straight'), 'right', 'right']
+
+test('a circuit built with the loop piece saves, reloads and can be driven', () => {
+  let track = starterTrack()
+  for (const id of circuit) {
+    const placement = placePiece(track, id)!
+    assert.equal(placement.problem, '', id)
+    track = placement.track
+  }
+  assert.equal(inspectTrack(track), '')
+  const loaded = readTrack(JSON.stringify(track, null, 2))
+  assert.deepEqual(loaded, track)
+
+  const sim = new Simulation(new Course(loaded), {
+    car: 0,
+    upgrade: 0,
+    laps: 1,
+    opponents: 1,
+    difficulty: 0,
+  })
+  let inverted = false,
+    exited = false
+  for (let i = 0; i < 800 && !(exited && sim.drivers[1].completed); i++) {
+    sim.step(0.1, i < 120 ? drive : { ...drive, throttle: 0, brake: 1 })
+    const p = sim.player
+    if (p.y > 43.8 && Math.abs(p.pitch - Math.PI) < 0.15) inverted = true
+    if (inverted && p.y < 0.1 && p.section.loop === undefined) exited = true
+  }
+  assert.ok(inverted && exited)
+  assert.equal(sim.loopRecovery, 0)
+  assert.equal(sim.drivers[1].completed, 1)
 })

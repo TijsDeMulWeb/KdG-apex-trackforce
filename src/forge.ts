@@ -241,6 +241,22 @@ export class Forge {
     this.grid.position.x = Math.round(this.target.x / 5) * 5
     this.grid.position.z = Math.round(this.target.z / 5) * 5
     this.e.light.follow(this.target.x, this.target.y, this.target.z)
+    this.labelPiece()
+  }
+  // Says next to the road why a piece cannot be built, or where its ramp ends up.
+  private labelPiece() {
+    const el = $('#forge-join')
+    if (!el) return
+    const { placement } = this
+    const points = placement?.track.points
+    const ramp = placement && points![placement.to].h !== points![placement.from].h
+    el.hidden = !placement?.problem && !ramp
+    if (!placement || el.hidden) return
+    const node = points![placement.problem ? placement.at : placement.to]
+    el.textContent = placement.problem || 'Ends at ' + Math.round(node.h) + ' m'
+    el.classList.toggle('warn', !!placement.problem)
+    const v = point(node).project(this.e.camera)
+    this.float(el, ((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2)
   }
   // The road after the last node is provisional while pieces are being added,
   // so the preview draws it instead of the finished surface.
@@ -490,8 +506,11 @@ export class Forge {
     tip.textContent = label
     tip.classList.toggle('warn', warn)
     tip.hidden = false
-    tip.style.left = Math.max(6, Math.min(innerWidth - tip.offsetWidth - 6, x + 18)) + 'px'
-    tip.style.top = Math.max(66, Math.min(innerHeight - 74, y - 34)) + 'px'
+    this.float(tip, x, y)
+  }
+  private float(el: HTMLElement, x: number, y: number) {
+    el.style.left = Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, x + 18)) + 'px'
+    el.style.top = Math.max(66, Math.min(innerHeight - 74, y - 34)) + 'px'
   }
   private hover(ev: PointerEvent) {
     const { clientX: x, clientY: y } = ev
@@ -742,12 +761,14 @@ export class Forge {
       <div class="maptools interact">${ib('fit', 'Fit circuit (F)', 'Focus')}${ib('snap', 'Snap to 5 m grid (G)', 'Grid3X3', 'ib ' + (this.snap ? 'active' : ''))}${ib('toggle', 'Show or hide details', 'Settings2')}
       <button class="ib" data-action="out" aria-label="Zoom out" title="Zoom out">−</button>${ib('in', 'Zoom in', 'Plus')}</div>
       <span id="forge-tip" hidden></span>
+      <span id="forge-join" hidden></span>
       ${this.shown ? `<section class="inspector">${this.inspector()}</section>` : ''}
       <footer class="interact"><span id="forge-status" role="status"></span><span class="hint">${this.tool === 'draw' && t.points.length >= 3 ? 'Enter to finish' : 'Wheel to zoom'} &nbsp; / &nbsp; Right drag to pan &nbsp; / &nbsp; Shift + drag to orbit</span></footer>
     </main>`
     $<HTMLButtonElement>('[data-action=undo]').disabled = !this.undo.length
     $<HTMLButtonElement>('[data-action=redo]').disabled = !this.redo.length
     this.status()
+    this.labelPiece()
   }
   private showLibrary() {
     this.library = true

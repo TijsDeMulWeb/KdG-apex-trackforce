@@ -66,6 +66,9 @@ import {
   UserPlus,
   CornerUpLeft,
   CornerUpRight,
+  TrendingUp,
+  TrendingDown,
+  Rainbow,
   Puzzle,
 } from 'lucide'
 import { apexLogo } from './road'
@@ -140,6 +143,9 @@ const icons = {
   UserPlus,
   CornerUpLeft,
   CornerUpRight,
+  TrendingUp,
+  TrendingDown,
+  Rainbow,
   Puzzle,
 }
 export type Icon = keyof typeof icons
