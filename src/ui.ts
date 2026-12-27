@@ -70,6 +70,7 @@ import {
   TrendingDown,
   Rainbow,
   Puzzle,
+  Split,
 } from 'lucide'
 import { apexLogo } from './road'
 import { profile, escapeText, unlocked } from './save'
@@ -147,6 +148,7 @@ const icons = {
   TrendingDown,
   Rainbow,
   Puzzle,
+  Split,
 }
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name]).outerHTML

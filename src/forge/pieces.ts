@@ -4,6 +4,7 @@ import { inspectTrack, limits } from '../save'
 import { freshTrack } from '../tracks'
 import type { Point, Track } from '../types'
 import { gap, headingTo, headroom, overlap, placementProblem, returnsStraight } from './checks'
+import { dividerBarriers, splitProblem, splitWidth, type Split } from './split'
 
 const bendRadius = 45
 // Every piece ends straight, so the last two nodes always give its exit heading.
@@ -12,7 +13,14 @@ const runOut = 15
 /** Heading 0 points towards -z. A left turn increases it, matching prop yaw. */
 export type Pose = { x: number; z: number; h: number; heading: number }
 /** Local coordinates start at the entry, facing -z. Points leave out the shared entry node. */
-export type Piece = { label: string; points: Point[]; exit: Pose; note?: string }
+export type Piece = {
+  label: string
+  points: Point[]
+  exit: Pose
+  note?: string
+  /** A divider between two of the piece's points. The tight lane is on the given side. */
+  divider?: { from: number; to: number; side: 1 | -1 }
+}
 export type Placement = {
   track: Track
   course?: Course
@@ -21,6 +29,8 @@ export type Placement = {
   to: number
   /** The section after a new jump starts at this node. */
   landing?: number
+  /** The divider of a new split bend. Its barriers are already part of the draft. */
+  split?: Split
   problem: string
   /** The node where the problem is explained. */
   at: number
@@ -41,6 +51,30 @@ function bend(label: string, side: 1 | -1): Piece {
   })
   const end = { x: side * (bendRadius + runOut), z: -bendRadius, h: 0 }
   return { label, points: [...arc, end], exit: { ...end, heading: (-side * Math.PI) / 2 } }
+}
+
+/** A bend that widens into two lanes around a divider, then narrows back to the normal road. */
+function splitBend(label: string, side: 1 | -1): Piece {
+  const radius = 60,
+    taper = 45
+  const arc = [0, 30, 60, 90].map((degrees) => {
+    const angle = (degrees * Math.PI) / 180
+    return {
+      x: side * radius * (1 - Math.cos(angle)),
+      z: -taper - radius * Math.sin(angle),
+      h: 0,
+      w: splitWidth,
+    }
+  })
+  const merge = { x: side * (radius + taper), z: -taper - radius, h: 0 }
+  const end = { ...merge, x: merge.x + side * runOut }
+  return {
+    label,
+    note: 'Yellow marks the tight inside lane, blue the wider outside lane.',
+    points: [...arc, merge, end],
+    exit: { ...end, heading: (-side * Math.PI) / 2 },
+    divider: { from: 0, to: arc.length - 1, side },
+  }
 }
 
 type Section = { run: number; rise?: number; type?: Point['type'] }
@@ -74,6 +108,8 @@ export const pieces = {
   loop: stunt('Loop', 'Enter at 120 km/h and keep the throttle down.', 45, [
     { run: limits.loopSpan + 1, type: 'loop' },
   ]),
+  splitLeft: splitBend('Split left', -1),
+  splitRight: splitBend('Split right', 1),
 } satisfies Record<string, Piece>
 export type PieceId = keyof typeof pieces
 
@@ -103,6 +139,12 @@ function snapTo(entry: Pose, piece: Piece): Point[] {
   }))
 }
 
+function splitAt(course: Course, first: number, { from, to, side }: NonNullable<Piece['divider']>): Split {
+  const start = first + from,
+    end = first + to
+  return { from: start, to: end, side, barriers: dividerBarriers(course, start, end) }
+}
+
 /** Drafts the track with a piece joined to its last node. The given track is never changed. */
 export function placePiece(before: Track, id: PieceId): Placement | undefined {
   const entry = exitPose(before.points)
@@ -110,7 +152,8 @@ export function placePiece(before: Track, id: PieceId): Placement | undefined {
   const from = before.points.length - 1
   const track = structuredClone(before)
   const join = track.points[from]
-  const added = snapTo(entry, pieces[id])
+  const piece: Piece = pieces[id]
+  const added = snapTo(entry, piece)
   if (join.w) added.forEach((p) => (p.w ??= join.w))
   const all = [...track.points, ...added]
   const closes = returnsStraight(all) && gap(all.at(-1)!, all[0]) < limits.spacing
@@ -129,13 +172,21 @@ export function placePiece(before: Track, id: PieceId): Placement | undefined {
   // A closing piece also builds the section back to node 1.
   const until = closes ? to + 1 : to
   const jump = track.points.findIndex((p, i) => i >= from && i < until && p.type === 'jump')
-  const found = placementProblem(before, track, course, from, until)
+  const existing = track.props
+  const split = course && piece.divider && splitAt(course, from + 1, piece.divider)
+  if (split) track.props = [...existing, ...split.barriers]
+  let found = placementProblem(before, track, course, from, until)
+  if (!found && split) {
+    const problem = splitProblem(course, existing, split, from, to)
+    if (problem) found = { problem, at: from }
+  }
   return {
     track,
     course,
     from,
     to,
     landing: jump < 0 ? undefined : (jump + 1) % track.points.length,
+    split,
     problem: found?.problem ?? '',
     at: found?.at ?? from,
     closes,

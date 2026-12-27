@@ -318,6 +318,47 @@ try {
   await act('save')
   assert.deepEqual(await newest(), level, 'Undo restores the height and the gate')
 
+  // A split bend: both lanes in the preview, one undo step for road and barriers, export and import.
+  await act('pieces')
+  await act('starter')
+  await field('name').fill('Two Ways')
+  const objects = async () => Number(/(\d+) objects/.exec(await status())[1])
+  await act('piece-splitRight')
+  assert.ok(await place.isEnabled())
+  assert.match(await page.locator('.inspector').innerText(), /Yellow marks the tight inside lane/)
+  assert.deepEqual([await nodes(), await objects()], [5, 0])
+  await shot('split-preview')
+  await act('commit')
+  const barriers = await objects()
+  assert.deepEqual([await nodes(), barriers > 10], [11, true])
+  await act('undo')
+  assert.deepEqual([await nodes(), await objects()], [5, 0], 'Undo removes the road and its barriers')
+  await act('redo')
+  assert.deepEqual([await nodes(), await objects()], [11, barriers])
+  for (const id of ['right', 'straight', 'straight', 'straight', 'right', 'straight', 'right']) {
+    await act('piece-' + id)
+    await act('commit')
+  }
+  assert.match(await status(), /Ready to drive/)
+  await act('fit')
+  await shot('split-placed')
+  await act('save')
+  const splitTrack = await newest()
+  assert.equal(splitTrack.name, 'Two Ways')
+  assert.equal(splitTrack.props.filter((o) => o.kind === 'barrier').length, barriers)
+  await act('new')
+  await importTrack(splitTrack)
+  await act('save')
+  assert.deepEqual(await newest(), splitTrack, 'A split survives import')
+  await act('test')
+  await loaded()
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => document.querySelector('#time').innerText >= '00:04.700')
+  await page.keyboard.up('w')
+  await shot('split-drive')
+  await page.keyboard.press('Escape')
+  await act('exit')
+
   const high = structuredClone(level)
   high.name = 'High Line'
   high.props = []
@@ -348,9 +389,14 @@ try {
     inspector = await page.locator('.inspector').boundingBox()
   assert.ok(button.y + button.height <= inspector.y + inspector.height, 'Place piece is on screen')
   await shot('stunt-mobile')
+  await act('piece-splitLeft')
+  const placeSplit = await place.boundingBox(),
+    panel = await page.locator('.inspector').boundingBox()
+  assert.ok(placeSplit.y + placeSplit.height <= panel.y + panel.height, 'Place split is on screen')
+  await shot('split-mobile')
   assert.deepEqual(errors, [])
   console.log(
-    'Trackforge drawing, preview, insertion, drag, checkpoints, transforms, pieces, stunts, test drive, history and reload passed.'
+    'Trackforge drawing, preview, insertion, drag, checkpoints, transforms, pieces, stunts, splits, test drive, history and reload passed.'
   )
 } catch (error) {
   console.error(error, errors)

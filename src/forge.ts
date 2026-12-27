@@ -364,7 +364,8 @@ export class Forge {
       this.handles.add(root)
     }
     this.t.points.forEach((p, i) => marker(p, this.p === i, i === this.t.start ? 'start' : 'node'))
-    this.t.props.forEach((p, i) => marker(p, this.o === i, 'prop'))
+    // Pieces cannot select objects, and their markers would cover the divider of a split.
+    if (this.tool !== 'pieces') this.t.props.forEach((p, i) => marker(p, this.o === i, 'prop'))
     if (this.course) this.handles.add(directionArrows(this.course, this.provisional))
     if (this.t.points.length === 2) {
       const l = new T.Line(

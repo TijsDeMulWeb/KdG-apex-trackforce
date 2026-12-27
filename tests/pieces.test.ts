@@ -12,11 +12,12 @@ import {
 import { headroom } from '../src/forge/checks'
 import { gateAt } from '../src/forgeLayout'
 import { ForgePreview } from '../src/forgePreview'
+import { distanceTo, footprint } from '../src/obstacles'
 import { inspectTrack, limits, readTrack } from '../src/save'
 import { Simulation } from '../src/sim'
 import { BufferAttribute, Line3, LineSegments, Mesh, Vector3 } from 'three'
 import { templates, tracks } from '../src/tracks'
-import { mod, type Point, type Track } from '../src/types'
+import { mod, type Point, type Prop, type Track } from '../src/types'
 
 const ids = Object.keys(pieces) as PieceId[]
 const oval: PieceId[] = ['right', 'straight', 'right', 'straight', 'straight', 'right', 'straight', 'right']
@@ -103,7 +104,10 @@ test('The previewed strip lies on the road that is placed', () => {
     preview.showPiece(placement)
     const strips = preview.children.filter(
       (o): o is Mesh =>
-        o instanceof Mesh && o.visible && o.name !== 'landing' && o.geometry.drawRange.count < Infinity
+        o instanceof Mesh &&
+        o.visible &&
+        !['landing', 'inside', 'outside'].includes(o.name) &&
+        o.geometry.drawRange.count < Infinity
     )
     assert.equal(strips.length, 2, 'The piece and its return leg are separate')
     const placed = new Course(placePiece(track, id)!.track)
@@ -430,4 +434,124 @@ test('The preview shows ramp height and the air a landing needs', () => {
   view.showReturn(starterTrack(), undefined, false)
   for (const name of ['heights', 'landing', 'clearance'])
     assert.equal(view.getObjectByName(name)!.visible, false)
+})
+
+const lap: PieceId[] = ['right', 'splitRight', 'straight', 'right', 'straight', 'right']
+
+test('A split bend widens into two lanes around an unbroken divider and narrows again', () => {
+  for (const id of ['splitLeft', 'splitRight'] as const) {
+    const placement = placePiece(pointing(0.6), id)!
+    const { track, course, from, to, split } = placement
+    assert.equal(placement.problem, '')
+    const { barriers } = split!
+    assert.deepEqual(track.props, barriers)
+    assert.deepEqual([from + 1, to - 2], [split!.from, split!.to])
+    assert.ok(barriers.every((o) => o.kind === 'barrier' && o.h === 12))
+    assert.ok(barriers.length < 25)
+    for (const o of barriers) {
+      const s = course!.nearest(o.x, o.z, o.h)
+      assert.ok(Math.hypot(s.x - o.x, s.z - o.z) < 0.01, 'The divider follows the middle of the road')
+      assert.ok(s.width / 2 - footprint(o)!.l > 11, 'Each lane is as wide as a road')
+    }
+    for (let s = course!.knots[split!.from]; s < course!.knots[split!.to]; s += 0.5) {
+      const p = course!.at(s)
+      assert.ok(Math.min(...barriers.map((o) => distanceTo(o, p.x, p.z))) < 0.15, 'No gap at ' + s)
+    }
+    assert.equal(course!.at(course!.knots[from]).width, track.width)
+    assert.equal(course!.at(course!.knots[to]).width, track.width)
+  }
+})
+
+test('A split keeps its place when the next piece reshapes the return leg', () => {
+  const { track } = placePiece(starterTrack(), 'splitLeft')!
+  const next = placePiece(track, 'right')!
+  assert.deepEqual(next.track.props, track.props)
+  for (const o of next.track.props) {
+    const s = next.course!.nearest(o.x, o.z, o.h)
+    assert.ok(Math.hypot(s.x - o.x, s.z - o.z) < 0.05)
+  }
+})
+
+test('Placing a split does not touch the original, and the circuit survives JSON', () => {
+  const start = starterTrack(),
+    before = structuredClone(start)
+  placePiece(start, 'splitRight')
+  assert.deepEqual(start, before)
+  const track = build(start, lap)
+  assert.equal(inspectTrack(track), '')
+  const reopened = readTrack(JSON.stringify(track))
+  assert.deepEqual(reopened, track)
+  const known = new Set(['x', 'z', 'h', 'w', 'type', 'sharp'])
+  assert.ok(reopened.points.every((p) => Object.keys(p).every((key) => known.has(key))))
+  assert.deepEqual([...new Set(reopened.props.flatMap((o) => Object.keys(o)))].sort(), [
+    'h',
+    'kind',
+    'scale',
+    'x',
+    'yaw',
+    'z',
+  ])
+})
+
+test('A split bend can close the circuit', () => {
+  const straights: PieceId[] = ['straight', 'straight', 'straight']
+  const track = build(starterTrack(), ['right', 'straight', 'right', ...straights, 'right'])
+  const { closes, ready, course, split } = placePiece(track, 'splitRight')!
+  assert.ok(closes && ready)
+  for (const o of split!.barriers) {
+    const s = course!.nearest(o.x, o.z, o.h)
+    assert.ok(Math.hypot(s.x - o.x, s.z - o.z) < 0.01)
+  }
+})
+
+test('Objects and checkpoints may not stand in the lanes of a split', () => {
+  const track = ending(0)
+  const add = (prop: Partial<Prop>) => {
+    track.props = [{ kind: 'building', x: 0, z: 0, h: 0, yaw: 0, scale: 1, ...prop }]
+    return placePiece(track, 'splitRight')!
+  }
+  assert.match(add({ x: -13, z: -45 }).problem, /object blocks a lane/)
+  assert.equal(add({ x: -13, z: -45 }).at, 1)
+  assert.equal(add({ x: -13, z: -45, h: 20 }).problem, '')
+  assert.equal(add({ x: -25, z: -45 }).problem, '')
+  assert.match(add({ kind: 'checkpoint', x: 0, z: -40 }).problem, /checkpoint would land/)
+  assert.equal(add({ kind: 'checkpoint', x: 0, z: 60 }).problem, '')
+})
+
+test('A split is blocked without room for its road or its barriers', () => {
+  const near = ending(0, [
+    { x: -100, z: -120, h: 0 },
+    { x: 100, z: -120, h: 0 },
+    { x: 150, z: 100, h: 0 },
+  ])
+  assert.match(placePiece(near, 'splitRight')!.problem, /overlaps/)
+  const full = ending(0)
+  full.props = Array.from({ length: 340 }, () => ({
+    kind: 'tree',
+    x: 300,
+    z: 300,
+    h: 0,
+    yaw: 0,
+    scale: 1,
+  }))
+  assert.match(placePiece(full, 'splitRight')!.problem, /limit is 350 objects/)
+})
+
+test('The preview shows both lanes of a split with the divider between them', () => {
+  for (const id of ['splitLeft', 'splitRight'] as const) {
+    const { split, course } = placePiece(ending(0), id)!
+    const view = preview(ending(0), id)
+    const lateral = (name: string) =>
+      vertices(view, name).map((p) => {
+        const s = course!.nearest(p.x, p.z)
+        return ((p.z - s.z) * s.dx - (p.x - s.x) * s.dz) * split!.side
+      })
+    const [inside, outside] = [lateral('inside'), lateral('outside')]
+    assert.ok(Math.min(...inside) > 0.3 && Math.max(...inside) > 11)
+    assert.ok(Math.max(...outside) < -0.3 && Math.min(...outside) < -11)
+    assert.ok(vertices(view, 'divider').length > 0)
+    view.showReturn(starterTrack(), undefined, false)
+    for (const name of ['inside', 'outside', 'divider'])
+      assert.equal(view.getObjectByName(name)!.visible, false)
+  }
 })

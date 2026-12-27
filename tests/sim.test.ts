@@ -4,6 +4,7 @@ import { Course } from '../src/course'
 import { Simulation, type Controls, type RaceOptions } from '../src/sim'
 import { describeSplit, formatDelta } from '../src/racing/splitDisplay'
 import { sectorGates, type Split } from '../src/racing/sectors'
+import { placePiece, starterTrack } from '../src/forge/pieces'
 import { loopTrack, tracks } from '../src/tracks'
 import { cars, type Track } from '../src/types'
 
@@ -274,4 +275,115 @@ test('split deltas carry a sign and a word, not only a colour', () => {
   })
   assert.deepEqual(describeSplit({ ...split, delta: 1.2 }).note, 'Slower')
   assert.deepEqual(describeSplit({ ...split, delta: 0 }).note, 'Even')
+})
+
+/** A closed circuit with one split bend, and the distances where its divider starts and ends. */
+function splitCircuit(id: 'splitLeft' | 'splitRight' = 'splitRight') {
+  const turn = id === 'splitRight' ? 'right' : 'left'
+  let track = starterTrack(),
+    split = { from: 0, to: 0, side: 1 }
+  for (const piece of [turn, id, 'straight', turn, 'straight', turn] as const) {
+    const placement = placePiece(track, piece)!
+    assert.equal(placement.problem, '')
+    if (placement.split) split = placement.split
+    track = placement.track
+  }
+  const { knots } = new Course(track)
+  return { track, start: knots[split.from], end: knots[split.to], side: split.side }
+}
+const lateral = ({ x, z, section: p }: Simulation['player']) => (z - p.z) * p.dx - (x - p.x) * p.dz
+
+/** Steers towards an offset from the middle of the road, starting shortly before the divider. */
+function steerTo(sim: Simulation, lane: number, [start, end]: [number, number], pace = 18) {
+  const d = sim.player
+  const p = sim.course.at(d.s + 10)
+  const aim = d.s > start - 40 && d.s < end ? lane : 0
+  const error = Math.sin(Math.atan2(d.x - (p.x - aim * p.dz), d.z - (p.z + aim * p.dx)) - d.yaw)
+  const steer = Math.max(-1, Math.min(1, -error * 3))
+  sim.step(1 / 60, { ...idle, throttle: d.speed < pace ? 1 : 0, steer })
+}
+
+test('either lane of a split leads to a valid lap that passes every gate once', () => {
+  for (const id of ['splitLeft', 'splitRight'] as const) {
+    const { track, start, end } = splitCircuit(id)
+    const course = new Course(track)
+    const middle = course.at((start + end) / 2)
+    track.props.push({ kind: 'checkpoint', x: middle.x, z: middle.z, h: 0, yaw: 0, scale: 1 })
+    const times = [-6, 6].map((lane) => {
+      const sim = race({ laps: 1 }, track)
+      assert.ok(sim.checkpoints.some((s) => Math.abs(s - middle.s) < 1))
+      const gates = [sim.nextCheckpoint],
+        sides = new Set<number>()
+      for (let i = 0; i < 9000 && !sim.finished; i++) {
+        steerTo(sim, lane, [start, end])
+        assert.ok(!sim.missedCheckpoint)
+        if (sim.nextCheckpoint !== gates.at(-1)) gates.push(sim.nextCheckpoint)
+        const { s } = sim.player
+        if (s > start && s < end) sides.add(Math.sign(lateral(sim.player)))
+      }
+      assert.ok(sim.finished && sim.player.completed === 1)
+      assert.deepEqual([...sides], [Math.sign(lane)], 'The car stays in the chosen lane')
+      assert.deepEqual(gates, [...Array(sim.checkpoints.length + 1).keys(), 0])
+      assert.equal(sim.player.damage, 0)
+      return sim.finishTime
+    })
+    const [inside, outside] = id === 'splitLeft' ? times : times.reverse()
+    assert.ok(inside < outside, 'The inside lane is shorter at the same pace')
+  }
+})
+
+test('the divider stops a car that tries to change lanes, and lets it drive on', () => {
+  const { track, start, end } = splitCircuit()
+  for (const lane of [-6, 6]) {
+    const sim = race({ laps: 0 }, track)
+    let crossing = 0,
+      closest = Infinity
+    for (let i = 0; i < 6000 && sim.player.progress < end - 3; i++) {
+      const lean = sim.player.progress > start + 15 && crossing++ < 150
+      steerTo(sim, lean ? -lane : lane, [start, end], 14)
+      if (sim.player.progress < start + 3) continue
+      const side = lateral(sim.player)
+      assert.equal(Math.sign(side), Math.sign(lane))
+      closest = Math.min(closest, Math.abs(side))
+    }
+    assert.ok(closest < 2.6 && sim.player.damage > 0, 'the car hit the divider')
+    assert.ok(sim.player.progress >= end - 3, 'the car got through')
+  }
+})
+
+test('recovery in a split puts the car in its own lane, clear of the divider', () => {
+  const { track, start, end } = splitCircuit()
+  for (const lane of [-6, 6])
+    for (const at of [start - 6, start + 1, (start + end) / 2, end - 1]) {
+      const sim = race({ laps: 0 }, track)
+      sim.player.place(sim.course.at(at), at, lane)
+      sim.step(1 / 60, idle)
+      sim.respawn()
+      const side = lateral(sim.player)
+      assert.equal(Math.sign(side), Math.sign(lane))
+      run(sim, 1, go)
+      assert.equal(sim.player.damage, 0)
+      assert.ok(sim.player.speed > 5, 'the car can drive off at ' + at)
+    }
+  const sim = race({ laps: 0 }, track)
+  sim.player.place(sim.course.at(20), 20, 3)
+  sim.respawn()
+  assert.ok(Math.abs(lateral(sim.player)) < 0.01, 'an open road still recovers to the middle')
+})
+
+test('AI drivers get past the divider in both directions', () => {
+  for (const id of ['splitLeft', 'splitRight'] as const) {
+    const { track } = splitCircuit(id)
+    for (const difficulty of [0, 2]) {
+      const sim = race({ opponents: 7, difficulty, laps: 2 }, track)
+      const rivals = sim.drivers.slice(1)
+      let stuck = 0
+      for (let i = 0; i < 4000 && rivals.some((d) => !d.finishTime); i++) {
+        sim.step(0.05, idle)
+        stuck = Math.max(stuck, ...rivals.filter((d) => d.progress > 0).map((d) => d.stuck))
+      }
+      assert.ok(rivals.every((d) => d.completed === 2))
+      assert.ok(stuck < 2.6, 'no rival had to be recovered')
+    }
+  }
 })

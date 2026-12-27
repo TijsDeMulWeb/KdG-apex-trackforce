@@ -88,6 +88,7 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
    - **Climb** and **Descent** change the height by 8 m. The height at the exit is shown next to the preview. Roads stay between ground level and 80 m.
    - **Jump** adds a ramp and a 120 m landing, marked in blue. No road or object may be within 10 m above the landing.
    - **Loop** adds a level vertical loop. Enter it at 120 km/h and keep the throttle down.
+   - **Split left** and **Split right** add a bend that widens into two lanes with barriers between them. The preview shows the tight inside lane in yellow and the wider outside lane in blue. Take either lane. Both rejoin after the bend and count toward the same lap. Placement is blocked if an object or checkpoint is in the way, or if the barriers would push the circuit over 350 objects. Undo removes the road and barriers together. Once placed, the barriers are ordinary objects and stay where they are if you move the road nodes.
 
    Placement is also blocked when a piece has too little room, leaves the map or would reach node 1 too steeply. The 10 m rule applies when you place pieces, not when you draw or move nodes.
 4. Select **Move** and drag the white markers. Select a node to adjust the outgoing section, its corner shape, elevation and width. **Set start & finish** moves the timed line and grid. The start marker is green.
@@ -102,7 +103,7 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
 Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build` and the standalone game to `dist/index.html`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
 
 - `./vendor/bin/pest` covers the Laravel routes, accounts and cloud saves.
-- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips.
+- `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips.
 - `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, and simultaneous touch controls.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
 
@@ -114,5 +115,5 @@ Run Blender in background mode with `--python art/cars.py` or `--python art/worl
 
 ## Scope
 
-This is a single-player browser game. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props.
+This is a single-player browser game. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props. AI cars stay in the lane they are in when a split begins and do not choose one strategically.
 

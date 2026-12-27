@@ -1,4 +1,5 @@
-import { clamp, mod, cars, type PropKind } from './types'
+import { clamp, mod, cars } from './types'
+import { footprint } from './obstacles'
 import type { Course } from './course'
 import { Driver, DT, angleDiff, offset, type Controls, type Section } from './simVehicle'
 import type { Damage, Upgrades } from './parts'
@@ -29,23 +30,22 @@ const NAMES = [
   'B. Moreau',
 ]
 const HALF_WIDTH = 0.985,
-  HALF_LENGTH = 2.24
-const dimensions: Partial<Record<PropKind, [number, number]>> = {
-  barrier: [4, 0.45],
-  stand: [24, 10],
-  pit: [30, 11],
-  building: [12, 11],
-  rock: [3, 2],
-  advert: [5.8, 0.25],
-  sign: [0.2, 0.2],
-  light: [0.2, 0.2],
-  tree: [0.4, 0.4],
-}
+  HALF_LENGTH = 2.24,
+  PASSING_ROOM = 3.5
 type Body = { x: number; z: number; yaw: number }
-type Obstacle = Body & { y: number; w: number; l: number; radius: number; s: number; lateral: number }
+type Obstacle = Body & {
+  y: number
+  w: number
+  l: number
+  radius: number
+  s: number
+  lateral: number
+  /** Half of its extent across the road. */
+  reach: number
+}
 
 /** Project oriented boxes onto their four face normals, keeping the shortest separation. */
-function overlap(a: Driver, b: Body, w: number, l: number) {
+function overlap(a: Body, b: Body, w: number, l: number) {
   const ax = Math.cos(a.yaw),
     az = -Math.sin(a.yaw),
     bx = Math.cos(b.yaw),
@@ -167,9 +167,8 @@ export class Simulation {
         )
           this.checkpoints.push(nearest.s)
       } else {
-        const [width, depth] = dimensions[prop.kind]!
-        const w = width * prop.scale * 0.5,
-          l = depth * prop.scale * 0.5
+        const { w, l } = footprint(prop)!
+        const angle = prop.yaw - Math.atan2(-nearest.dx, -nearest.dz)
         this.obstacles.push({
           ...prop,
           y: prop.h,
@@ -178,6 +177,7 @@ export class Simulation {
           radius: Math.hypot(w, l) + 2.5,
           s: nearest.s,
           lateral: offset(prop.x, prop.z, nearest),
+          reach: w * Math.abs(Math.cos(angle)) + l * Math.abs(Math.sin(angle)),
         })
       }
     }
@@ -280,8 +280,29 @@ export class Simulation {
       distance -= 7
       point = this.course.at(distance)
     }
-    d.place(point, distance, 0)
+    d.place(point, distance, this.openLane(d, distance))
     if (d === this.player) this.sectors.recover()
+  }
+
+  /** The middle of the road, or the side the driver is on when something stands in the way. */
+  private openLane(d: Driver, distance: number) {
+    const side = offset(d.x, d.z, d.section) < 0 ? -1 : 1
+    const blocked = (share: number) =>
+      [0, 4, 8, 12].some((ahead) => {
+        const p = this.course.at(distance + ahead)
+        const x = p.x - share * p.width * p.dz,
+          z = p.z + share * p.width * p.dx
+        const car = { x, z, yaw: Math.atan2(-p.dx, -p.dz) }
+        return this.obstacles.some(
+          (o) =>
+            (o.x - x) ** 2 + (o.z - z) ** 2 < (o.radius + 1) ** 2 &&
+            p.y < o.y + 2 &&
+            p.y > o.y - 1.2 &&
+            overlap(car, o, o.w + 0.5, o.l + 0.5)
+        )
+      })
+    const share = [0, side * 0.25, side * -0.25].find((lane) => !blocked(lane)) ?? 0
+    return share * this.course.at(distance).width
   }
 
   private backToRunup(d: Driver) {
@@ -331,7 +352,13 @@ export class Simulation {
     }
     for (const ob of this.obstacles) {
       if (mod(ob.s - d.s, course.length) > horizon + ob.radius + 6) continue
-      if (Math.abs(ob.lateral - lane) < ob.radius - 1)
+      const half = d.section.width / 2,
+        pass = side < ob.lateral ? -1 : 1,
+        near = ob.lateral * pass + ob.reach + HALF_WIDTH
+      if (Math.abs(ob.lateral) < half / 2 && near + 1 < half - HALF_WIDTH) {
+        // Never cross in front of something in the middle of the road. Stay on this side of it.
+        lane = pass * Math.max(lane * pass, Math.min(near + PASSING_ROOM, half - HALF_WIDTH))
+      } else if (Math.abs(ob.lateral - lane) < ob.radius - 1)
         lane = (ob.lateral > 0 ? -1 : 1) * d.section.width * 0.3
     }
     const dest = course.at(d.s + horizon)

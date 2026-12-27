@@ -2,9 +2,20 @@ import * as T from 'three'
 import type { Course, Sample } from './course'
 import { headroom } from './forge/checks'
 import type { Placement } from './forge/pieces'
-import type { Point, Track } from './types'
+import type { Split } from './forge/split'
+import { footprint } from './obstacles'
+import type { Point, Prop, Track } from './types'
 
-const colors = { next: 0xff631e, blocked: 0xff2d3d, ready: 0x48f8c5, unfinished: 0xb9cbe6, air: 0x68dcff }
+const colors = {
+  next: 0xff631e,
+  blocked: 0xff2d3d,
+  ready: 0x48f8c5,
+  unfinished: 0xb9cbe6,
+  air: 0x68dcff,
+  inside: 0xffd43b,
+  outside: 0x3d9bff,
+  divider: 0xffffff,
+}
 
 export function directionArrows(course: Course, hidden = -1) {
   const { knots, length } = course
@@ -42,12 +53,12 @@ export function directionArrows(course: Course, hidden = -1) {
 
 // Two translucent road strips outline the proposed route and return leg.
 // The preview uses the same spline samples as the actual road.
-function strip(order: number) {
+function strip(order: number, opacity = 0.62) {
   const geometry = new T.BufferGeometry()
   const material = new T.MeshBasicMaterial({
     side: T.DoubleSide,
     transparent: true,
-    opacity: 0.62,
+    opacity,
     depthWrite: false,
     depthTest: false,
     toneMapped: false,
@@ -64,7 +75,8 @@ function strip(order: number) {
     width: number,
     course?: Course,
     segment = 0,
-    until = segment + 1
+    until = segment + 1,
+    edges = (half: number) => [half, -half]
   ) {
     material.color.setHex(color)
     let count = 0
@@ -82,19 +94,19 @@ function strip(order: number) {
       const x = sample?.x ?? p.x,
         h = sample?.y ?? p.h,
         z = sample?.z ?? p.z
-      const radius = (sample?.width ?? width) * 0.5
-      const sideX = radius * (sample?.dz ?? dz / len),
-        sideZ = radius * (sample?.dx ?? dx / len)
+      const [a, b] = edges((sample?.width ?? width) * 0.5)
+      const sideX = sample?.dz ?? dz / len,
+        sideZ = sample?.dx ?? dx / len
       if (i) {
         position.setXYZ(count++, previous.x, previous.y, previous.z)
         position.setXYZ(count++, edge.x, edge.y, edge.z)
-        position.setXYZ(count++, x - sideX, h, z + sideZ)
+        position.setXYZ(count++, x - a * sideX, h, z + a * sideZ)
         position.setXYZ(count++, edge.x, edge.y, edge.z)
-        position.setXYZ(count++, x + sideX, h, z - sideZ)
-        position.setXYZ(count++, x - sideX, h, z + sideZ)
+        position.setXYZ(count++, x - b * sideX, h, z + b * sideZ)
+        position.setXYZ(count++, x - a * sideX, h, z + a * sideZ)
       }
-      previous.set(x - sideX, h, z + sideZ)
-      edge.set(x + sideX, h, z - sideZ)
+      previous.set(x - a * sideX, h, z + a * sideZ)
+      edge.set(x - b * sideX, h, z + b * sideZ)
     }
     position.needsUpdate = true
     geometry.setDrawRange(0, count)
@@ -156,10 +168,27 @@ function clearanceEnds(course: Course, landing: number) {
   ])
 }
 
+// The outline of an object seen from above.
+function outline(prop: Prop, height = 1) {
+  const { w, l } = footprint(prop)!
+  const cos = Math.cos(prop.yaw),
+    sin = Math.sin(prop.yaw)
+  const corners = [
+    [-w, -l],
+    [w, -l],
+    [w, l],
+    [-w, l],
+  ].map(([x, z]) => [prop.x + x * cos + z * sin, prop.h + height, prop.z - x * sin + z * cos])
+  return corners.flatMap((corner, i) => [...corner, ...corners[(i + 1) % 4]])
+}
+
 export class ForgePreview extends T.Group {
   private incoming = strip(97)
   private outgoing = strip(96)
   private landing = strip(98)
+  private inside = strip(98, 0.9)
+  private outside = strip(98, 0.9)
+  private divider = lines('divider')
   private heights = lines('heights')
   private clearance = lines('clearance')
   private cursor = new T.Mesh(
@@ -169,15 +198,18 @@ export class ForgePreview extends T.Group {
   constructor() {
     super()
     this.landing.mesh.name = 'landing'
+    this.inside.mesh.name = 'inside'
+    this.outside.mesh.name = 'outside'
     this.add(this.cursor, this.incoming.mesh, this.outgoing.mesh)
     this.add(this.landing.mesh, this.heights.object, this.clearance.object)
-    this.hideStunt()
+    this.add(this.inside.mesh, this.outside.mesh, this.divider.object)
+    this.hideDetails()
     this.cursor.renderOrder = 105
     this.visible = false
   }
   showCursor(p: Point, camera: T.PerspectiveCamera, color: number) {
     this.incoming.mesh.visible = this.outgoing.mesh.visible = false
-    this.hideStunt()
+    this.hideDetails()
     this.cursor.visible = true
     this.cursor.position.set(p.x, p.h, p.z)
     this.cursor.material.color.setHex(color)
@@ -190,7 +222,8 @@ export class ForgePreview extends T.Group {
     if (points.length > 2)
       this.outgoing.draw(colors.ready, points[at], points[(at + 1) % points.length], width, course, at)
   }
-  private hideStunt() {
+  private hideDetails() {
+    this.inside.mesh.visible = this.outside.mesh.visible = this.divider.object.visible = false
     this.landing.mesh.visible = this.heights.object.visible = this.clearance.object.visible = false
   }
   private showStunt({ track, course, from, to, landing, problem }: Placement) {
@@ -202,6 +235,25 @@ export class ForgePreview extends T.Group {
     this.landing.draw(color, track.points[landing], end, track.width, course, landing)
     this.clearance.draw(color, clearanceEnds(course, landing))
   }
+  private showSplit({ track, course, problem }: Placement, { from, to, side, barriers }: Split) {
+    const lane = (strip: typeof this.inside, color: number, direction: number) =>
+      strip.draw(
+        problem ? colors.blocked : color,
+        track.points[from],
+        track.points[to],
+        track.width,
+        course,
+        from,
+        to,
+        (half) => [direction * half, direction * 0.8]
+      )
+    lane(this.inside, colors.inside, side)
+    lane(this.outside, colors.outside, -side)
+    this.divider.draw(
+      colors.divider,
+      barriers.flatMap((o) => outline(o))
+    )
+  }
   showPiece(placement: Placement) {
     const { track, course, from, to, problem, ready } = placement
     this.showReturn(track, course, ready)
@@ -210,11 +262,12 @@ export class ForgePreview extends T.Group {
     this.incoming.mesh.visible = !!course
     if (problem) this.outgoing.mesh.visible = false
     this.showStunt(placement)
+    if (placement.split) this.showSplit(placement, placement.split)
   }
   showReturn({ points, width }: Track, course: Course | undefined, ready: boolean) {
     const last = points.length - 1
     this.cursor.visible = this.incoming.mesh.visible = false
-    this.hideStunt()
+    this.hideDetails()
     this.outgoing.draw(ready ? colors.ready : colors.unfinished, points[last], points[0], width, course, last)
     this.outgoing.mesh.visible = !!course
     this.visible = true

@@ -9,9 +9,12 @@ const icons: Record<PieceId, Icon> = {
   descent: 'TrendingDown',
   jump: 'Rainbow',
   loop: 'RotateCcw',
+  splitLeft: 'Split',
+  splitRight: 'Split',
 }
 const groups: [string, PieceId[]][] = [
   ['palette', ['left', 'straight', 'right']],
+  ['palette splits', ['splitLeft', 'splitRight']],
   ['palette stunts', ['climb', 'descent', 'jump', 'loop']],
 ]
 
@@ -51,7 +54,7 @@ function controls({ problem }: Placement) {
 
 export function piecePanel(ready: boolean, piece?: PieceId, placement?: Placement) {
   return `<h3>Pieces</h3>
-    ${groups
+    <div class="palettes">${groups
       .map(
         ([style, ids]) =>
           `<div class="${style}">${ids
@@ -60,7 +63,7 @@ export function piecePanel(ready: boolean, piece?: PieceId, placement?: Placemen
             )
             .join('')}</div>`
       )
-      .join('')}
+      .join('')}</div>
     ${guidance(ready, placement)}
     ${piece && placement && !placement.problem ? detail(piece, placement) : ''}
     ${placement ? controls(placement) : ''}

@@ -126,6 +126,10 @@
 #forge-status .open {
   color: #b9cbe6;
 }
+.palettes {
+  display: grid;
+  gap: 0.4em;
+}
 .palette {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -133,6 +137,13 @@
 }
 .palette.stunts {
   grid-template-columns: repeat(4, 1fr);
+}
+.palette.splits {
+  grid-template-columns: repeat(2, 1fr);
+}
+.inspector .palette.splits .btn {
+  flex-direction: row;
+  padding-block: 0.55em;
 }
 .inspector .palette .btn {
   min-width: 0;
@@ -382,6 +393,12 @@
   }
   .forge .inspector {
     max-height: 34vh;
+  }
+  .forge .palettes {
+    gap: 0.3em;
+  }
+  .forge .inspector h3:has(+ .palettes) {
+    display: none;
   }
   .maptools {
     gap: 0.05em;
