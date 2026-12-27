@@ -11,8 +11,9 @@ import { profilePanel } from './profile/panel'
 import { careerEvents } from './profile/summary'
 import { account as cloud } from './forge/cloudLibrary'
 import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
-import { shared, type SharedCircuit } from './publication'
+import { type SharedCircuit } from './publication'
 import { logout, register, session, signIn } from './account/session'
+import { CommunityLibrary } from './community/library'
 import './menu.css'
 
 const numbered = (arr: string[]) => Object.fromEntries(arr.map((name, i) => [i, name]))
@@ -38,6 +39,7 @@ export class Menu {
   hour = 16.6
   private orbitX = 0
   private dragging = false
+  readonly community = new CommunityLibrary(this, (spec) => this.launch(spec))
   constructor(
     private e: Engine,
     private launch: (ev: EventSpec) => void,
@@ -104,7 +106,8 @@ export class Menu {
   action(id: string) {
     const a = Number(id.split('-')[1])
     if (id === 'home' || id === 'back') {
-      if (this.view === 'setup' && this.selection !== 'Custom race') this.play()
+      if (this.view === 'shared' && this.community.previewing) this.community.show()
+      else if (this.view === 'setup' && this.selection !== 'Custom race') this.play()
       else this.home()
     } else if (id === 'play') this.play()
     else if (id === 'garage') {
@@ -136,14 +139,8 @@ export class Menu {
         this.changeCar(car)
         this.home()
       }
-    } else if (id === 'shared')
-      this.launch({
-        mode: 'Time trial',
-        track: structuredClone(shared!.track),
-        laps: 3,
-        opponents: 0,
-        difficulty: 0,
-      })
+    } else if (id === 'community' || id.startsWith('community-')) this.community.action(id)
+    else if (id === 'shared') this.community.drivePreview()
     else if (id === 'quick') this.launch(quickRace())
     else if (id === 'trial' && this.view === 'home' && critical(profile.damage[profile.car]))
       // The setup screen would only delay the repairs this car needs before any start.

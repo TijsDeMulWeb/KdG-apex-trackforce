@@ -2,16 +2,23 @@
 
 use App\Http\Controllers\CircuitPublicationsController;
 use App\Http\Controllers\CircuitsController;
+use App\Http\Controllers\CommunityCircuitsController;
 use App\Http\Controllers\DriverProfilesController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
 use App\Models\Circuit;
 use App\Models\DriverProfile;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'game')->name('game.index');
 
-Route::get('publications/{publication}', [CircuitPublicationsController::class, 'show'])->name('publications.show');
+Route::get('community', [CommunityCircuitsController::class, 'index'])->name('community.index');
+Route::get('publications/{publication}', [CircuitPublicationsController::class, 'show'])
+    ->missing(fn (Request $request) => $request->wantsJson()
+        ? response()->json(['message' => 'This circuit was withdrawn.'], 404)
+        : response()->view('game', ['withdrawn' => true], 404))
+    ->name('publications.show');
 
 Route::middleware('guest')->group(function () {
     Route::get('register', [RegistrationsController::class, 'create'])->name('register.create');

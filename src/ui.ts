@@ -187,6 +187,8 @@ const modes: [string, string, Icon][] = [
   ['forge', 'Trackforge', 'Route'],
   ['garage', 'Garage', 'CarFront'],
   ['wars', 'Track Wars', 'Users'],
+  // The standalone file has no server to browse.
+  ...(session?.communityUrl ? [['community', 'Community', 'Globe'] as [string, string, Icon]] : []),
   ['custom', 'Custom race', 'Flag'],
   ['settings', 'Settings', 'Settings'],
 ]

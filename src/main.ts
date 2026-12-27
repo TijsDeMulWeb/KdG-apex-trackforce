@@ -8,7 +8,7 @@ import { Input } from './input'
 import { Race, type EventSpec } from './race'
 import { Menu } from './menu'
 import { copyLink } from './shareLink'
-import { shared } from './publication'
+import { shared, withdrawn } from './publication'
 import { Sound } from './sound'
 import { profile, save } from './save'
 import { mod } from './types'
@@ -41,6 +41,7 @@ async function start() {
   askWhenIdle(() => !busy && !race && !forge.active && !trackWars.active)
   await Promise.all([engine.load(), cloud?.refresh()])
   if (shared) menu.shared(shared)
+  else if (withdrawn) menu.community.withdrawn()
   else homeMenu(0)
   engine.render(0)
   ready()
@@ -73,6 +74,7 @@ async function start() {
               } else {
                 menu.home()
                 if (spec.mode === 'Career') menu.career()
+                if (spec.community) menu.community.show()
               }
             },
             () => raceStart(spec),

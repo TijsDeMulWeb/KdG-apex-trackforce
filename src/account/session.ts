@@ -11,6 +11,7 @@ export const session = node && {
   publishUrl: node.dataset.publishUrl,
   publicationUrl: node.dataset.publicationUrl,
   csrf: node.dataset.csrf,
+  communityUrl: node.dataset.communityUrl,
   loginUrl: node.dataset.loginUrl,
   registerUrl: node.dataset.registerUrl,
 }

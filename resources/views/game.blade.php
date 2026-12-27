@@ -50,6 +50,9 @@
     <div id="ui"></div>
     <div id="toast" role="status"></div>
     <div id="loading">APEX &nbsp; / &nbsp; TRACKFORGE</div>
+    @isset($withdrawn)
+      <div id="withdrawn" hidden></div>
+    @endisset
     @isset($publication)
       <div id="publication" data-content="{{ json_encode($publication) }}" hidden></div>
     @endisset
@@ -65,6 +68,7 @@
         data-publish-url="{{ route('publications.store', ['circuit' => '__id__']) }}"
         data-publication-url="{{ route('publications.destroy', ['publication' => '__token__']) }}"
         data-csrf="{{ csrf_token() }}"
+        data-community-url="{{ route('community.index') }}"
         hidden
       ></div>
       <form id="logout" method="post" action="{{ route('logout.destroy') }}" hidden>@csrf</form>
@@ -73,6 +77,7 @@
         id="session"
         data-login-url="{{ route('login.create') }}"
         data-register-url="{{ route('register.create') }}"
+        data-community-url="{{ route('community.index') }}"
         hidden
       ></div>
     @endauth

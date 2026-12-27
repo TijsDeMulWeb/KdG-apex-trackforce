@@ -24,8 +24,12 @@ class CircuitPublicationsController extends Controller
         return response()->json(['driver' => $request->user()->id, 'publication' => $publication->summary()], 201);
     }
 
-    public function show(CircuitPublication $publication): View
+    public function show(Request $request, CircuitPublication $publication): View|JsonResponse
     {
+        if ($request->wantsJson()) {
+            return response()->json([...$publication->card(), 'track' => $publication->snapshot->toTrack()]);
+        }
+
         return view('game', ['publication' => [
             'seconds' => $publication->seconds,
             'track' => $publication->snapshot->toTrack(),

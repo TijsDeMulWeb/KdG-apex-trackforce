@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Circuits\Course;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,6 +57,49 @@ class CircuitPublication extends Model
             'seconds' => $this->seconds,
             'url' => route('publications.show', $this),
         ];
+    }
+
+    /**
+     * Everything a stranger may see. The layout holds what the game needs to draw the road.
+     *
+     * @return array{
+     *     title: string,
+     *     driver: string,
+     *     length: int,
+     *     seconds: float,
+     *     layout: array<string, mixed>,
+     *     url: string
+     * }
+     */
+    public function card(): array
+    {
+        $layout = [
+            'width' => $this->snapshot->width,
+            'start' => $this->snapshot->start,
+            'points' => $this->snapshot->points->map(fn (CircuitPoint $point) => $point->toNode())->all(),
+        ];
+
+        return [
+            'title' => $this->snapshot->name,
+            'driver' => $this->user->name,
+            'length' => (int) round((new Course($layout))->length),
+            'seconds' => $this->seconds,
+            'layout' => $layout,
+            'url' => route('publications.show', $this),
+        ];
+    }
+
+    /** @param Builder<CircuitPublication> $query */
+    #[Scope]
+    protected function titled(Builder $query, string $search): void
+    {
+        if ($search === '') {
+            return;
+        }
+
+        $literal = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+
+        $query->whereHas('snapshot', fn (Builder $snapshot) => $snapshot->whereRaw("name like ? escape '!'", ["%{$literal}%"]));
     }
 
     /** @param Builder<CircuitPublication> $query */

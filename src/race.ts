@@ -51,6 +51,8 @@ export type EventSpec = {
   difficulty: number
   round?: number
   turn?: MatchTurn
+  /** Started from the Community list, which is where leaving the race returns to. */
+  community?: boolean
   /** Sends the recorded lap to the server. */
   publish?: (replay: string) => Promise<LapCheck>
 }
@@ -400,7 +402,7 @@ export class Race {
       ${rows}${extra ? '<p>' + extra + '</p>' : ''}${unlocks.length ? `<div class="unlocks"><small>${unlocks.length > 1 ? 'New badges' : 'New badge'}</small><ul class="badges">${unlocks.map(badge).join('')}</ul></div>` : ''}${this.report(false)}
       <div class="finish-actions">${this.retry()}
       ${repair && !critical(s.player.condition) ? btn('service', 'Repair in garage', 'Wrench') : ''}
-      ${btn('exit', e.mode === 'Career' ? 'Career' : 'Main menu', 'ArrowLeft')}</div>`,
+      ${btn('exit', e.mode === 'Career' ? 'Career' : this.event.community ? 'Back to Community' : 'Main menu', 'ArrowLeft')}</div>`,
       'finish'
     )
   }
@@ -458,7 +460,7 @@ export class Race {
       const test = this.event.mode === 'Test drive' || !!this.event.publish
       this
         .overlay(`<small>${escapeText(this.event.track.name)} · ${cars[this.sim.player.car].name}</small><h2>Paused</h2>
-        ${this.report()}${btn('resume', 'Resume', 'Play', 'btn primary')}${this.retry()}${btn('cam', 'Change camera', 'Camera')}${turn ? '' : btn('exit', test ? 'Return to Trackforge' : this.event.mode === 'Career' ? 'Back to career' : 'Main menu', 'ArrowLeft')}
+        ${this.report()}${btn('resume', 'Resume', 'Play', 'btn primary')}${this.retry()}${btn('cam', 'Change camera', 'Camera')}${turn ? '' : btn('exit', test ? 'Return to Trackforge' : this.event.mode === 'Career' ? 'Back to career' : this.event.community ? 'Back to Community' : 'Main menu', 'ArrowLeft')}
         <p>WASD or arrows to drive. Hold S to reverse. Tap Space to drift, then countersteer. Hold Shift with throttle for nitro. C changes camera, R recovers your car.</p>`)
     }
   }

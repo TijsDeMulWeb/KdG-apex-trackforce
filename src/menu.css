@@ -541,7 +541,7 @@ body:has(.garage) #view:active {
     height: max(2em, 40px);
     min-width: 0;
   }
-  .home .mode:last-child {
+  .home .mode:last-child:nth-child(even) {
     grid-column: span 2;
   }
   .next {
