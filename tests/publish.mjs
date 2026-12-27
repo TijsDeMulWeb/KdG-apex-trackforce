@@ -45,8 +45,8 @@ async function rankedLap(tab, button, wait = 0) {
     await tab.waitForTimeout(3000 + wait)
     await tab.evaluate(() => document.querySelector('.hold').remove())
   }
-  await tab.getByText('Checking your lap').waitFor({ timeout: 110000 })
-  await tab.locator('.finish-actions').waitFor({ timeout: 45000 })
+  // The check itself can be over before a poll would see its message.
+  await tab.locator('.finish-actions').waitFor({ timeout: 155000 })
   return tab.locator('.sheet').innerText()
 }
 async function standings(tab, drivers) {
@@ -89,6 +89,11 @@ try {
   })
   await act('restart')
   await loaded(page)
+  await page.route('**/circuits/*/publications', async (route) => {
+    // The check can be over before a poll would see its message.
+    await new Promise((done) => setTimeout(done, 2000))
+    await route.continue()
+  })
   await page.getByText('Checking your lap').waitFor({ timeout: 100000 })
   const driven = await page.locator('.turn-time').innerText()
   await page.locator('.finish-actions').waitFor({ timeout: 45000 })
