@@ -7,19 +7,17 @@ import { profile, recordKey, escapeText, save, unlocked } from './save'
 import { diagram, cameraNames, type EventMode, type EventSpec } from './race'
 import { cars, clock, mod, pad, biomes, type Track } from './types'
 import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Icon } from './ui'
+import { profilePanel } from './profile/panel'
+import { careerEvents } from './profile/summary'
+import { account as cloud } from './forge/cloudLibrary'
+import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
+import { type SharedCircuit } from './publication'
+import { rankedLap, rankings, showStandings } from './community/rankings'
+import { logout, register, session, signIn } from './account/session'
+import { CommunityLibrary } from './community/library'
 import './menu.css'
 
-const difficulty = { 0: 'Club', 1: 'Pro', 2: 'Elite' }
 const numbered = (arr: string[]) => Object.fromEntries(arr.map((name, i) => [i, name]))
-const events = ['Summit Sprint', 'Strada Series', 'Cedar Challenge', 'Canyon Cup', 'Midnight Finale']
-const config = (i: number): EventSpec => ({
-  track: tracks[i],
-  mode: 'Career',
-  laps: [1, 1, 2, 2, 3][i],
-  opponents: i + 2,
-  difficulty: [0, 0, 1, 1, 2][i],
-  round: i,
-})
 const strip = (id: string, title: string, subtitle: string, ico: Icon, active = false) => `
   <button data-action="${id}" class="choice ${active ? 'lead' : ''}">
     ${icon(ico)}<div><h3>${title}</h3><span>${subtitle}</span></div>${icon('ChevronRight')}
@@ -42,10 +40,14 @@ export class Menu {
   hour = 16.6
   private orbitX = 0
   private dragging = false
+  /** The published circuit that is open, from a link or from Community. */
+  circuit: SharedCircuit | null = null
+  readonly community = new CommunityLibrary(this, (spec) => this.launch(spec))
   constructor(
     private e: Engine,
     private launch: (ev: EventSpec) => void,
-    private forge: () => void
+    private forge: () => void,
+    private trackWars: () => void
   ) {
     const c = e.canvas
     c.addEventListener('pointerdown', (ev) => {
@@ -62,9 +64,12 @@ export class Menu {
     })
     c.addEventListener('pointerup', () => (this.dragging = false))
     c.addEventListener('pointercancel', () => (this.dragging = false))
+    const reconnect = () => this.view === 'driver' && this.driver()
+    window.addEventListener('online', reconnect)
+    window.addEventListener('offline', reconnect)
   }
   get available() {
-    return [...tracks, ...profile.tracks]
+    return [...tracks, ...profile.tracks, ...(cloud?.circuits.map((c) => c.track) ?? [])]
   }
   get selected() {
     return this.available[this.route] ?? tracks[0]
@@ -76,21 +81,36 @@ export class Menu {
     homeMenu(this.current)
   }
   highlight(i: number) {
-    this.current = mod(i, 6)
-    ui.querySelectorAll('.mode').forEach((el, j) => el.classList.toggle('current', j === this.current))
+    const items = ui.querySelectorAll('[data-nav]')
+    this.current = mod(i, items.length)
+    items.forEach((el, j) => el.classList.toggle('current', j === this.current))
+  }
+  private driver() {
+    this.view = 'driver'
+    page('Driver profile', profilePanel(), 'events profile')
+  }
+  private show(car: number) {
+    this.displayed = car
+    this.e.displayCar(car)
+  }
+  private commit(car: number) {
+    if (!unlocked(car)) return
+    profile.car = car
+    save()
   }
   changeCar(car: number) {
-    this.displayed = car
-    if (unlocked(car)) {
-      profile.car = car
-      save()
-    }
-    this.e.displayCar(car)
+    this.commit(car)
+    this.show(car)
+  }
+  private preview(car: number) {
+    this.show(car)
+    this.garage()
   }
   action(id: string) {
     const a = Number(id.split('-')[1])
     if (id === 'home' || id === 'back') {
-      if (this.view === 'setup' && this.selection !== 'Custom race') this.play()
+      if (this.view === 'shared' && this.community.previewing) this.community.show()
+      else if (this.view === 'setup' && this.selection !== 'Custom race') this.play()
       else this.home()
     } else if (id === 'play') this.play()
     else if (id === 'garage') {
@@ -103,18 +123,32 @@ export class Menu {
       this.garage()
     } else if (id === 'career') this.career()
     else if (id === 'forge') this.forge()
+    else if (id === 'wars') this.trackWars()
     else if (id === 'settings') {
       if (this.e.mode !== 'menu') this.e.home()
       this.settings()
-    } else if (id === 'prev' || id === 'next') {
+    } else if (id === 'driver') {
+      if (this.e.mode !== 'menu') this.e.home()
+      this.driver()
+    } else if (id === 'sign-in') signIn()
+    else if (id === 'register') register()
+    else if (id === 'logout') logout()
+    else if (id === 'prev' || id === 'next') {
       const delta = id === 'prev' ? -1 : 1
       let car = mod(this.displayed + delta, cars.length)
-      if (this.view !== 'garage' && !unlocked(car)) car = mod(car + delta, cars.length)
-      this.changeCar(car)
-      if (this.view === 'garage') this.garage()
-      else this.home()
-    } else if (id === 'quick')
-      this.launch({ mode: 'Quick race', track: tracks[0], opponents: 3, difficulty: 0, laps: 1 })
+      if (this.view === 'garage') this.preview(car)
+      else {
+        if (!unlocked(car)) car = mod(car + delta, cars.length)
+        this.changeCar(car)
+        this.home()
+      }
+    } else if (id === 'community' || id.startsWith('community-')) this.community.action(id)
+    else if (id === 'shared') this.community.drivePreview()
+    else if (id === 'ranked') this.launch(rankedLap(this.circuit!))
+    else if (id === 'quick') this.launch(quickRace())
+    else if (id === 'trial' && this.view === 'home' && critical(profile.damage[profile.car]))
+      // The setup screen would only delay the repairs this car needs before any start.
+      this.launch({ mode: 'Time trial', track: tracks[0], laps: 3, opponents: 0, difficulty: 0 })
     else if (['custom', 'trial', 'free'].includes(id)) {
       this.selection = id === 'custom' ? 'Custom race' : id === 'trial' ? 'Time trial' : 'Free drive'
       this.route = 0
@@ -136,17 +170,21 @@ export class Menu {
         difficulty: this.difficulty,
       })
     } else if (id.startsWith('event-')) {
-      if (!a || profile.career[a - 1] === 1) this.launch(config(a))
-    } else if (id.startsWith('paint-') || id.startsWith('rim-')) {
+      if (!a || profile.career[a - 1] === 1) this.launch(careerSpec(a))
+    } else if ((id.startsWith('paint-') || id.startsWith('rim-')) && unlocked(this.displayed)) {
       const data = id.startsWith('rim') ? profile.wheels : profile.colors
       data[this.displayed] = a
       save()
       this.e.displayCar(this.displayed)
       this.garage()
-    } else if (id === 'rejoin' && this.pending && unlocked(this.displayed)) {
+    } else if (id === 'rejoin' && this.pending && this.displayed === profile.car) {
       this.launch(this.pending)
     } else if (this.view === 'garage') {
-      if (id === 'tab-upgrades' || id === 'tab-style' || id === 'tab-repairs') {
+      if (id.startsWith('car-')) this.preview(a)
+      else if (id === 'select-car') {
+        this.commit(this.displayed)
+        this.garage()
+      } else if (id === 'tab-upgrades' || id === 'tab-style' || id === 'tab-repairs') {
         this.tab = id.slice(4) as Tab
         this.garage()
       } else if (purchase(this.displayed, id)) {
@@ -188,6 +226,7 @@ export class Menu {
       ${strip('trial', 'Time trial', 'Three laps to set a personal best', 'Timer')}
       ${strip('free', 'Free drive', 'Explore a circuit at your own pace', 'Route')}
       ${strip('custom', 'Custom race', 'Choose a circuit and race conditions', 'Settings2')}
+      ${strip('wars', 'Track Wars', 'Build and race together · 2 to 4 players', 'Users')}
       <div class="rule"></div>${carSelect()}
     `,
       'events'
@@ -195,6 +234,22 @@ export class Menu {
   }
   private review() {
     this.e.preview({ ...this.selected, hour: this.hour, weather: this.weather })
+  }
+  /** The page behind a public link. */
+  shared(circuit: SharedCircuit) {
+    this.circuit = circuit
+    const { track, seconds } = circuit
+    this.view = 'shared'
+    this.e.preview(track)
+    const course = new Course(track)
+    page(
+      'Shared circuit',
+      `<div class="coursecard">${diagram(course).svg}<div><small>${biomes[track.biome]}</small><h2>${escapeText(track.name)}</h2>
+      <p>${(course.length / 1000).toFixed(2)} km · ${track.surface}</p><p>Creator's test lap &nbsp; ${clock(seconds)}</p></div></div>
+      ${btn('shared', 'Drive this circuit', 'Play', 'btn primary')}${rankings()}`,
+      'setup'
+    )
+    showStandings(circuit)
   }
   setup() {
     this.view = 'setup'
@@ -233,13 +288,13 @@ export class Menu {
     page(
       'Career',
       `<small>Championship &nbsp; / &nbsp; ${profile.career.filter((v) => v === 1).length} of 5 victories</small>
-      ${events
+      ${careerEvents
         .map((name, i) => {
-          const c = config(i),
+          const c = careerSpec(i),
             open = !i || profile.career[i - 1] === 1,
             win = profile.career[i] === 1
           return `<button data-action="event-${i}" class="choice ${open && !win ? 'lead' : ''}" ${open ? '' : 'disabled'}>
-        <b>${pad(i + 1)}</b><div><h3>${name}</h3><span>${c.track.name} · ${c.laps} lap${c.laps === 1 ? '' : 's'} · ${difficulty[c.difficulty as 0 | 1 | 2]}</span></div>
+        <b>${pad(i + 1)}</b><div><h3>${name}</h3><span>${c.track.name} · ${laps(c.laps)} · ${difficulty[c.difficulty as 0 | 1 | 2]}</span></div>
         ${icon(win ? 'Trophy' : open ? 'ChevronRight' : 'Lock')}</button>`
         })
         .join('')}
@@ -257,10 +312,11 @@ export class Menu {
   garage() {
     const refresh = this.view === 'garage' && !!$('.garage .pane')
     const previous = refresh ? $('.pane').scrollTop : 0
-    const id =
+    let id =
       refresh && document.activeElement?.matches(':focus-visible')
         ? (document.activeElement as HTMLElement).dataset.action
         : ''
+    if (id?.startsWith('car-')) id = 'car-' + this.displayed
     this.view = 'garage'
     page('Garage', workshop(this.displayed, this.tab, !!this.pending), 'garage')
     ui.querySelector('main')!.insertAdjacentHTML(
@@ -271,8 +327,18 @@ export class Menu {
       $('.garage').classList.remove('show')
       $('.pane').style.animation = 'none'
       $('.pane').scrollTop = previous
-      if (id) ui.querySelector<HTMLElement>('[data-action="' + id + '"]:not(:disabled)')?.focus()
+      if (id) this.refocus(id)
     }
+  }
+  private refocus(id: string) {
+    const find = (s: string) => ui.querySelector<HTMLElement>(s)
+    let target = find('[data-action="' + id + '"]:not(:disabled)')
+    // "Select car" removes itself. Move on to driving, never to a button that spends credits.
+    if (!target && id === 'select-car')
+      target =
+        find('.pane [data-action=play], .pane [data-action=rejoin]') ??
+        find('[data-action="car-' + this.displayed + '"]')
+    target?.focus()
   }
   settings() {
     this.view = 'settings'
@@ -280,7 +346,7 @@ export class Menu {
       'Settings',
       `
       <div class="group">
-      ${row('Driver', `<input data-field="driver" maxlength="14" value="${escapeText(profile.driver)}">`)}
+      ${session?.name ? '' : row('Driver', `<input data-field="driver" maxlength="14" value="${escapeText(profile.driver)}">`)}
       ${row('Graphics', select('quality', profile.quality, { 0: 'Performance', 1: 'Balanced', 2: 'High' }))}
       ${row('Camera', select('camera', profile.camera, numbered(cameraNames)))}
       ${row('Speed units', select('units', profile.units, { 'km/h': 'km/h', mph: 'mph' }))}

@@ -1,0 +1,65 @@
+#sync {
+  position: fixed;
+  z-index: 15;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  max-width: calc(100vw - 28px);
+  padding: 0.45em 0.8em;
+  background: #14181ff0;
+  border-left: 3px solid var(--muted);
+  font-size: 0.8em;
+  color: #fff;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+#sync.faded {
+  opacity: 0;
+  visibility: hidden;
+}
+#sync.retrying,
+#sync.conflict,
+#sync.signedOut,
+#sync.rejected {
+  border-color: var(--accent);
+}
+#sync button {
+  pointer-events: auto;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.save-choice {
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  color: #fff;
+  outline: none;
+}
+.save-choice::backdrop {
+  backdrop-filter: blur(10px);
+  background: #05090fcc;
+}
+.save-choice table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.save-choice th,
+.save-choice td {
+  padding: 0.3em 0;
+  border-bottom: 1px solid var(--edge);
+  text-align: right;
+}
+.save-choice th {
+  color: var(--muted);
+  font-weight: 700;
+}
+.save-choice th:first-child {
+  text-align: left;
+}

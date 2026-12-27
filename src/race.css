@@ -98,6 +98,43 @@
 .warning:empty {
   display: none;
 }
+.split {
+  position: absolute;
+  left: 50%;
+  top: calc(16% + 4em);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 0.75em;
+  white-space: nowrap;
+  padding: 0.35em 0.9em;
+  background: #141921d9;
+  border-left: 4px solid white;
+  animation: rise 0.25s ease;
+}
+.split:empty {
+  display: none;
+}
+.split b {
+  font: 700 1.65em var(--digits);
+  font-variant-numeric: tabular-nums;
+}
+.split span {
+  font: italic 800 1.2em var(--heading);
+  text-transform: uppercase;
+}
+.split.faster {
+  border-color: #71ffbe;
+}
+.split.faster span {
+  color: #71ffbe;
+}
+.split.slower {
+  border-color: #ff8460;
+}
+.split.slower span {
+  color: #ff8460;
+}
 .minimap {
   width: 13.6em;
   left: 2.9vw;
@@ -268,11 +305,59 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.74em 0.1em;
+  gap: 1em;
+  padding: 0.3em 0.1em;
   border-bottom: 1px solid var(--edge);
 }
 .results b {
-  font: 700 1.53em var(--digits);
+  font: 700 1.3em var(--digits);
+  white-space: nowrap;
+}
+.results small {
+  display: inline;
+  margin-left: 0.6em;
+  color: white;
+}
+.sheet .turn-time {
+  font: 700 3em/1 var(--digits);
+  color: white;
+  margin-bottom: 0.3em;
+}
+.finish-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+@media (max-height: 550px) and (min-aspect-ratio: 7/6) {
+  .sheet.finish {
+    width: min(50em, 94vw);
+    max-height: 96vh;
+    padding: 1.1em 1.4em;
+    gap: 0.5em;
+  }
+  .finish h2 {
+    font-size: 1.9em;
+  }
+  .finish .results {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2em;
+  }
+  .finish-actions {
+    flex-direction: row;
+  }
+  .finish-actions > * {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .split {
+    animation: none;
+  }
+  .warning,
+  .signal {
+    transition: none;
+  }
 }
 @media (max-aspect-ratio: 7/6), (max-width: 800px) {
   .racingtips {
@@ -323,5 +408,8 @@
   .minimap,
   .cluster {
     font-size: 0.88em;
+  }
+  .split {
+    top: calc(12% + 4em);
   }
 }

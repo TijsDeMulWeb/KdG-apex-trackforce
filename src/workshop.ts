@@ -9,7 +9,9 @@ import {
   repairCost,
   repaired,
   roadside,
+  worst,
   type Component,
+  type Damage,
   type Part,
 } from './parts'
 import { escapeText, profile, save, unlocked } from './save'
@@ -155,21 +157,75 @@ function repairRows(i: number) {
     <p class="shop-note">${stranded ? 'All owned cars are out. Emergency service spends your remaining credits to reduce critical damage to 40%.' : 'Damage persists between races. The start limit is 85% for bodywork and 70% for mechanical parts.'}</p>`
 }
 
-function finishes(arr: string[], selected: number, name: string) {
-  return `<div class="swatches">${arr.map((col, j) => `<button style="--sw:${col}" data-action="${name}-${j}" aria-label="${name} ${j + 1}" class="${selected === j ? 'picked' : ''}">${selected === j ? icon('Check') : ''}</button>`).join('')}</div>`
+function finishes(arr: string[], selected: number, name: string, locked: boolean) {
+  return `<div class="swatches">${arr.map((col, j) => `<button style="--sw:${col}" data-action="${name}-${j}" aria-label="${name} ${j + 1}" class="${selected === j ? 'picked' : ''}" ${locked ? 'disabled' : ''}>${selected === j ? icon('Check') : ''}</button>`).join('')}</div>`
 }
+function paintwork(i: number) {
+  const locked = !unlocked(i)
+  return `<small>Body paint</small>${finishes(paint, profile.colors[i], 'paint', locked)}
+    <small>Wheel finish</small>${finishes(rims, profile.wheels[i], 'rim', locked)}`
+}
+
+function carState(i: number) {
+  if (!unlocked(i)) return icon('Lock') + 'Locked'
+  if (i === profile.car) return icon('Check') + 'Selected'
+  if (critical(profile.damage[i])) return 'Needs repair'
+  return estimate(profile.damage[i]) ? 'Damaged' : 'Ready'
+}
+function bill(i: number) {
+  const total = unlocked(i) ? estimate(profile.damage[i]) : 0
+  return total ? `<span class="bill">Repair ${money(total)}</span>` : ''
+}
+function picker(shown: number) {
+  return `<div class="carpick">${cars
+    .map(
+      (car, i) =>
+        `<button data-action="car-${i}" aria-pressed="${i === shown}" class="${unlocked(i) && critical(profile.damage[i]) ? 'urgent' : ''}"><b>${car.name}</b><span>${carState(i)}</span>${bill(i)}</button>`
+    )
+    .join('')}</div>`
+}
+function selection(i: number) {
+  if (!unlocked(i)) return btn('career', 'Win Summit Sprint to unlock', 'Lock')
+  if (i === profile.car)
+    return `<div class="carstate selected">${icon('Check')}Selected for your next race</div>`
+  return `<div class="carstate"><span>Previewing. ${cars[profile.car].name} stays selected.</span>${btn('select-car', 'Select car', 'Check', 'btn primary')}</div>`
+}
+
+function delta(difference: number, digits: number, lowerIsBetter = false) {
+  const value = difference.toFixed(digits)
+  if (!Number(value)) return '<span class="delta">Same</span>'
+  const better = lowerIsBetter ? difference < 0 : difference > 0
+  return `<span class="delta ${better ? 'better' : 'worse'}">${difference > 0 ? '+' : ''}${value}</span>`
+}
+function comparison(i: number) {
+  const s = stats(i, profile.parts[i]),
+    active = stats(profile.car, profile.parts[profile.car]),
+    own = i === profile.car
+  const spec = (label: string, value: string | number, unit: string, difference: string) =>
+    `<div><small>${label}</small><b>${value}</b> ${unit}${own ? '' : difference}</div>`
+  return `<div class="compare">${own ? '' : `<small>Compared with ${cars[profile.car].name}</small>`}<div class="specs">
+    ${spec('Top speed', units(s.top), profile.units, delta(units(s.top) - units(active.top), 0))}
+    ${spec(`0–${units(100)} ${profile.units}`, s.accel.toFixed(2), 's', delta(s.accel - active.accel, 2, true))}
+    ${spec('Grip', s.grip.toFixed(2), '', delta(s.grip - active.grip, 2))}
+  </div></div>`
+}
+function condition(d: Damage) {
+  const total = estimate(d)
+  if (!total) return `<div class="condition">${icon('ShieldCheck')}No damage</div>`
+  const k = worst(d)
+  return `<div class="condition ${critical(d) ? 'urgent' : 'worn'}">${icon('Wrench')}<span>${details[k][0]} ${escapeText(percent(d[k]))}</span><span>Repairs ${money(total)}</span></div>`
+}
+
 export function workshop(i: number, tab: Tab, returnToEvent: boolean) {
   const car = cars[i],
-    d = profile.damage[i],
-    s = stats(i, profile.parts[i]),
-    locked = !unlocked(i)
-  const header = `<div class="garselect">${ib('prev', 'Previous car', 'ChevronLeft')}<div><small>${car.category} &nbsp; / &nbsp; ${pad(i + 1)} OF ${pad(cars.length)}</small><h2>${car.name}</h2></div>${ib('next', 'Next car', 'ChevronRight')}</div>`
-  const style = `<div class="specs"><div><small>Top speed</small><b>${units(s.top)}</b> ${profile.units}</div><div><small>0–${units(100)} ${profile.units}</small><b>${s.accel.toFixed(2)}</b> s</div><div><small>Grip</small><b>${s.grip.toFixed(2)}</b></div></div>
-    <div class="rule"></div><small>Body paint</small>${finishes(paint, profile.colors[i], 'paint')}
-    <small>Wheel finish</small>${finishes(rims, profile.wheels[i], 'rim')}`
-  if (locked) return header + style + btn('career', 'Win Summit Sprint to unlock', 'Lock')
+    d = profile.damage[i]
+  const header = `<div class="garselect">${ib('prev', 'Previous car', 'ChevronLeft')}<div><small>${car.category} &nbsp; / &nbsp; ${pad(i + 1)} OF ${pad(cars.length)}</small><h2>${car.name}</h2></div>${ib('next', 'Next car', 'ChevronRight')}</div>
+    ${picker(i)}${selection(i)}${comparison(i)}`
+  if (!unlocked(i)) return header + paintwork(i)
   const nav = `<nav class="shop-tabs">${tabs.map(([k, label, ico]) => `<button data-action="tab-${k}" aria-pressed="${tab === k}" class="${k === 'repairs' && estimate(d) ? 'alert' : ''}">${icon(ico)}${label}</button>`).join('')}</nav>`
-  const panel = tab === 'upgrades' ? upgradeRows(i) : tab === 'repairs' ? repairRows(i) : style
+  const panel = tab === 'upgrades' ? upgradeRows(i) : tab === 'repairs' ? repairRows(i) : paintwork(i)
+  const shop = header + condition(d) + nav + panel
+  if (i !== profile.car) return shop
   const drive = critical(d)
     ? tab === 'repairs'
       ? ''
@@ -180,5 +236,5 @@ export function workshop(i: number, tab: Tab, returnToEvent: boolean) {
         'Play',
         'btn primary'
       )
-  return header + nav + panel + drive
+  return shop + drive
 }

@@ -9,7 +9,7 @@ const pool: T.Group[] = []
 export async function loadCars() {
   await Promise.all(
     [0, 1, 2].map(async (i) => {
-      const g = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'models/car' + i + '.glb')
+      const g = await new GLTFLoader().loadAsync('/models/car' + i + '.glb')
       pool[i] = g.scene
       g.scene.traverse((obj) => {
         if (obj instanceof T.Mesh) {

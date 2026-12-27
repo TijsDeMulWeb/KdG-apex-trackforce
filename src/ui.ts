@@ -61,11 +61,25 @@ import {
   MoveVertical,
   Zap,
   PaintBucket,
+  LogIn,
+  LogOut,
+  UserPlus,
+  CornerUpLeft,
+  CornerUpRight,
+  TrendingUp,
+  TrendingDown,
+  Rainbow,
+  Puzzle,
+  Split,
+  Users,
 } from 'lucide'
 import { apexLogo } from './road'
 import { profile, escapeText, unlocked } from './save'
 import { cars, pad } from './types'
 import { critical } from './parts'
+import { session } from './account/session'
+import { levelProgress } from './profile/summary'
+import { nextEvent } from './home/nextEvent'
 const icons = {
   Play,
   Trophy,
@@ -128,6 +142,17 @@ const icons = {
   MoveVertical,
   Zap,
   PaintBucket,
+  LogIn,
+  LogOut,
+  UserPlus,
+  CornerUpLeft,
+  CornerUpRight,
+  TrendingUp,
+  TrendingDown,
+  Rainbow,
+  Puzzle,
+  Split,
+  Users,
 }
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name]).outerHTML
@@ -148,26 +173,41 @@ export const row = (name: string, control: string) =>
 export const logo = `<div class="brand">${apexLogo}<div><i></i>TRACKFORGE<i></i></div></div>`
 export const money = (v: number) => `<span class="credit">CR</span> ${v.toLocaleString('en-US')}`
 export function account() {
+  const { level, percent } = levelProgress(profile.stars)
+  const sound = profile.mute ? 'Enable sound' : 'Mute sound'
   return `<div class="account">
-    <button class="driver" data-action="settings" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
-    <div><strong>${escapeText(profile.driver)}</strong><small>LV. ${pad(1 + Math.floor(profile.stars / 1000))}<span><i style="width:${Math.max(4, (profile.stars % 1000) / 10)}%"></i></span></small></div></button>
+    <button class="driver" data-nav data-action="driver" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
+    <div><strong>${escapeText(session?.name ?? profile.driver)}</strong><small>LV. ${pad(level)}<span><i style="width:${percent}%"></i></span></small></div></button>
     <span class="funds">${money(profile.credits)}</span>
-    ${ib('mute', profile.mute ? 'Enable sound' : 'Mute sound', profile.mute ? 'VolumeX' : 'Volume2', 'sound')}</div>`
+    <button class="sound" data-nav data-action="mute" title="${sound}" aria-label="${sound}">${icon(profile.mute ? 'VolumeX' : 'Volume2')}</button></div>`
 }
 const modes: [string, string, Icon][] = [
   ['play', 'Play', 'Play'],
   ['career', 'Career', 'Trophy'],
   ['forge', 'Trackforge', 'Route'],
   ['garage', 'Garage', 'CarFront'],
+  ['wars', 'Track Wars', 'Users'],
+  // The standalone file has no server to browse.
+  ...(session?.communityUrl ? [['community', 'Community', 'Globe'] as [string, string, Icon]] : []),
   ['custom', 'Custom race', 'Flag'],
   ['settings', 'Settings', 'Settings'],
 ]
+function featuredEvent() {
+  const next = nextEvent(profile)
+  return `<button class="next ${next.condition}" data-nav data-action="${next.action}">
+    <small>${next.kicker}</small><b>${next.title}</b><span>${next.detail}</span>
+    <span class="state">${icon(next.condition === 'ready' ? 'ShieldCheck' : 'Wrench')}${next.car}</span>
+    <span class="progress">${next.progress}</span>${icon(next.condition === 'immobilized' ? 'Wrench' : 'Play')}</button>`
+}
 export function homeMenu(active: number) {
-  ui.innerHTML = `<main class="home show"><div class="shade"></div>${logo}${account()}
-    <nav class="modes">${modes.map(([id, label, i], j) => `<button class="mode ${active === j ? 'current' : ''}" data-action="${id}"><span class="fill"></span>${icon(i)}<b>${label}</b>${icon('ChevronsRight')}</button>`).join('')}</nav>
+  ui.innerHTML = `<main class="home show"><div class="shade"></div>${logo}
+    <nav class="modes">${featuredEvent()}${modes.map(([id, label, i]) => `<button class="mode" data-nav data-action="${id}"><span class="fill"></span>${icon(i)}<b>${label}</b>${icon('ChevronsRight')}</button>`).join('')}</nav>
+    ${account()}
     <div class="keys"><kbd>${icon('ArrowUp')}</kbd><kbd>${icon('ArrowDown')}</kbd> Navigate <kbd>Enter ${icon('CornerDownLeft')}</kbd> Select</div>
     ${carSwitch(profile.car)}
   </main>`
+  const items = ui.querySelectorAll('[data-nav]')
+  items[active]?.classList.add('current')
 }
 export function carSwitch(car: number) {
   return `<div class="carswitch">${ib('prev', 'Previous car', 'ChevronLeft')}

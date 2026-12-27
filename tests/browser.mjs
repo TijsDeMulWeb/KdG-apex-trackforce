@@ -45,9 +45,23 @@ const pause = async () => {
   await page.locator('.sheet').waitFor()
 }
 try {
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await page.goto(process.env.APEX_URL || pathToFileURL(resolve('dist/index.html')).href)
   await loaded()
   await snap('main')
+  // A new player is one action from a race, and the menu ring runs through every home action.
+  const current = () => page.locator('.home [data-nav].current').getAttribute('data-action')
+  assert.equal(await current(), 'quick')
+  const ring = []
+  for (let i = 0; i < 10; i++) {
+    ring.push(await current())
+    await key('ArrowDown')
+  }
+  assert.deepEqual(ring, 'quick play career forge garage wars custom settings driver mute'.split(' '))
+  await key('Enter')
+  await loaded()
+  await pause()
+  await act('exit')
+  await key('ArrowDown')
   await key('Enter')
   await snap('play')
   await act('quick')

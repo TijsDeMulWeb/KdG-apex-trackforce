@@ -2,6 +2,12 @@ import * as T from 'three'
 import type { Course } from './course'
 import { anchorGates, coursePreview, gateAt, neighborError, resnapGates, withNode } from './forgeLayout'
 import { ForgePreview, directionArrows } from './forgePreview'
+import { account, type Upload } from './forge/cloudLibrary'
+import { publicationLap } from './forge/publicationLap'
+import type { EventSpec } from './race'
+import { libraryLists } from './forge/libraryView'
+import { emptyPanel, isPiece, piecePanel } from './forge/piecePanel'
+import { placePiece, returnUnfinished, starterTrack, type PieceId, type Placement } from './forge/pieces'
 import { type Engine, dispose } from './engine'
 import { tracks, freshTrack, templates } from './tracks'
 import { clamp, biomes, propNames, type PropKind, type Point, type Prop, type Track } from './types'
@@ -11,12 +17,22 @@ import './forge.css'
 
 const tools: [string, string, Icon][] = [
   ['draw', 'Draw', 'PenTool'],
+  ['pieces', 'Pieces', 'Puzzle'],
   ['move', 'Move', 'Move3d'],
   ['rotate', 'Rotate', 'RotateCw'],
   ['scale', 'Scale', 'Scaling'],
   ['place', 'Objects', 'Trees'],
   ['world', 'World', 'Globe'],
 ]
+const uploadMessages: Record<Upload['kind'], string> = {
+  saved: 'Circuit saved to your account · Available in Custom Race',
+  conflict: 'Changed on another device. Kept here · Rename it to save a copy',
+  gone: 'Deleted from your account. Kept here · Save again to add it back',
+  offline: 'Account unreachable. Circuit kept on this device',
+  signedOut: 'Signed out. Circuit kept on this device',
+  rejected: 'Account refused the circuit. Kept on this device',
+  busy: 'Still saving. Try again in a moment',
+}
 const example = () => structuredClone(tracks[0])
 const point = (p: Point) => new T.Vector3(p.x, p.h, p.z)
 const gridSize = 5
@@ -48,6 +64,9 @@ export class Forge {
   private handles = new T.Group()
   private preview = new ForgePreview()
   private insert = false
+  private piece?: PieceId
+  private placement?: Placement
+  private ready = false
   private updateGates?: ReturnType<typeof anchorGates>
   private p = -1
   private o = -1
@@ -60,7 +79,10 @@ export class Forge {
   private theta = 0
   private drag?: Drag
   private course?: Course
-  private slot = -1
+  /** The circuit's copy on this device, and the account circuit it was opened from. */
+  private entry?: Track
+  private cloud?: { id: number; revision: number; name: string }
+  private opened = 0
   private last = ''
   private sliding = ''
   private shown = true
@@ -75,7 +97,8 @@ export class Forge {
   constructor(
     private e: Engine,
     private exit: () => void,
-    private drive: (track: Track) => void
+    private drive: (track: Track) => void,
+    private race: (event: EventSpec) => void
   ) {
     this.grid.material.transparent = true
     this.grid.material.depthWrite = false
@@ -138,21 +161,25 @@ export class Forge {
         if (!file || !this.active) return
         if (file.size > 256000) throw Error('Choose a JSON file smaller than 256 KB.')
         const track = readTrack(await file.text())
-        if (this.active) this.open(track, -1, true)
+        if (this.active) this.open(track, undefined, true)
       } catch (err) {
         toast((err as Error).message)
       }
       this.file.value = ''
     }
   }
-  open(track: Track = example(), slot = -1, imported = false) {
-    this.t = structuredClone(track)
-    this.slot = slot
+  open(track: Track = example(), entry?: Track, imported = false, piece?: PieceId) {
+    const { cloud, ...copy } = structuredClone(track)
+    this.t = copy
+    this.entry = entry
+    this.cloud = cloud?.id ? { id: cloud.id, revision: cloud.revision!, name: copy.name } : undefined
+    this.opened++
     this.last = imported ? '' : JSON.stringify(this.t)
     this.undo = []
     this.redo = []
     this.p = this.o = -1
-    this.tool = this.t.points.length ? 'move' : 'draw'
+    this.piece = piece
+    this.tool = piece ? 'pieces' : this.t.points.length ? 'move' : 'draw'
     this.insert = this.t.points.length >= 3
     this.sliding = ''
     this.updateGates = undefined
@@ -186,7 +213,8 @@ export class Forge {
     this.tilt = 1.23
     if (this.t.points.length) {
       const b = new T.Box3().setFromPoints(this.t.points.map(point))
-      for (const p of this.course?.samples ?? []) b.expandByPoint(new T.Vector3(p.x, p.y, p.z))
+      for (const p of [...(this.course?.samples ?? []), ...(this.placement?.course?.samples ?? [])])
+        b.expandByPoint(new T.Vector3(p.x, p.y, p.z))
       const size = b.getSize(new T.Vector3())
       b.getCenter(this.target)
       const width = this.shown ? (innerWidth > 1000 ? 0.62 : innerWidth > 770 ? 0.47 : 0.69) : 0.73
@@ -233,15 +261,70 @@ export class Forge {
     this.grid.position.x = Math.round(this.target.x / 5) * 5
     this.grid.position.z = Math.round(this.target.z / 5) * 5
     this.e.light.follow(this.target.x, this.target.y, this.target.z)
+    this.labelPiece()
+  }
+  // Says next to the road why a piece cannot be built, or where its ramp ends up.
+  private labelPiece() {
+    const el = $('#forge-join')
+    if (!el) return
+    const { placement } = this
+    const points = placement?.track.points
+    const ramp = placement && points![placement.to].h !== points![placement.from].h
+    el.hidden = !placement?.problem && !ramp
+    if (!placement || el.hidden) return
+    const node = points![placement.problem ? placement.at : placement.to]
+    el.textContent = placement.problem || 'Ends at ' + Math.round(node.h) + ' m'
+    el.classList.toggle('warn', !!placement.problem)
+    const v = point(node).project(this.e.camera)
+    this.float(el, ((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2)
+  }
+  // The road after the last node is provisional while pieces are being added,
+  // so the preview draws it instead of the finished surface.
+  private get provisional() {
+    const open = !this.ready || (this.placement && !this.placement.problem)
+    return this.tool === 'pieces' && open ? this.t.points.length - 1 : -1
+  }
+  private draftPiece() {
+    this.placement = undefined
+    if (this.tool !== 'pieces') return
+    this.ready = !inspectTrack(this.t)
+    if (this.piece) this.placement = placePiece(this.t, this.piece)
+    if (this.placement) this.preview.showPiece(this.placement)
+    else if (this.provisional >= 0) this.preview.showReturn(this.t, this.course, this.ready)
+  }
+  private choosePiece(piece?: PieceId) {
+    this.piece = piece
+    this.draftPiece()
+    if (this.course) this.e.road(this.course, false, this.provisional)
+    this.mark()
+    this.keepInView()
+  }
+  private keepInView() {
+    const { placement } = this
+    if (!placement) return
+    const wide = innerWidth > 770
+    const visible = placement.track.points.slice(placement.from).every((p) => {
+      const { x, y } = point(p).project(this.e.camera)
+      return x > (wide ? -0.82 : -0.7) && x < (wide ? 0.45 : 0.9) && y > (wide ? -0.8 : -0.1) && y < 0.75
+    })
+    if (!visible) this.fit()
+  }
+  private useTool(tool: string) {
+    const rebuild = this.tool === 'pieces' || tool === 'pieces'
+    this.tool = tool
+    this.piece = undefined
+    if (rebuild) this.redraw()
+    else this.mark()
   }
   private redraw(fast = false, gates?: (course: Course) => void) {
     const t = this.t,
       e = this.e
     this.course = coursePreview(t)
+    if (this.course) gates?.(this.course)
+    this.draftPiece()
     if (this.course) {
-      gates?.(this.course)
       if (fast) e.road(this.course, true)
-      else e.track(this.course, true)
+      else e.track(this.course, true, this.provisional)
     } else {
       e.road(null)
       dispose(e.terrain)
@@ -301,8 +384,9 @@ export class Forge {
       this.handles.add(root)
     }
     this.t.points.forEach((p, i) => marker(p, this.p === i, i === this.t.start ? 'start' : 'node'))
-    this.t.props.forEach((p, i) => marker(p, this.o === i, 'prop'))
-    if (this.course) this.handles.add(directionArrows(this.course))
+    // Pieces cannot select objects, and their markers would cover the divider of a split.
+    if (this.tool !== 'pieces') this.t.props.forEach((p, i) => marker(p, this.o === i, 'prop'))
+    if (this.course) this.handles.add(directionArrows(this.course, this.provisional))
     if (this.t.points.length === 2) {
       const l = new T.Line(
         new T.BufferGeometry().setFromPoints(this.t.points.map(point)),
@@ -318,15 +402,28 @@ export class Forge {
     if (!el) return
     const problem = inspectTrack(this.t)
     const state = $('#forge-state')
-    if (state)
-      state.textContent = this.last !== JSON.stringify(this.t) ? 'Unsaved' : this.slot >= 0 ? 'Saved' : ''
+    if (state) {
+      let saved = this.entry || this.cloud ? 'Saved' : ''
+      if (account && this.entry?.cloud) saved = 'Not in account'
+      state.textContent = this.last !== JSON.stringify(this.t) ? 'Unsaved' : saved
+    }
     const test = $('[data-action=test]')
     if (test) test.title = problem || 'Drive this circuit'
+    const pieces = this.tool === 'pieces'
+    for (const id of ['test', 'save'])
+      $<HTMLButtonElement>('[data-action=' + id + ']').disabled = pieces && !!problem
+    if (pieces && problem && returnUnfinished(this.t, problem)) {
+      el.innerHTML = `${this.summary()} <span class="bad open">Unfinished · Add pieces until the road returns to node 1</span>`
+      return
+    }
     const node = /nodes? (\d+)/i.exec(problem)?.[1]
     const focus = node
       ? `<button data-action="focus-${Number(node) - 1}">${icon('Focus')} Show node</button>`
       : ''
-    el.innerHTML = `<strong>${((this.course?.length ?? 0) / 1000).toFixed(2)} KM</strong> · ${this.t.points.length} nodes · ${this.t.props.length} objects <span class="${problem ? 'bad' : 'good'}">${problem || 'Ready to drive'}${focus}</span>`
+    el.innerHTML = `${this.summary()} <span class="${problem ? 'bad' : 'good'}">${problem || 'Ready to drive'}${focus}</span>`
+  }
+  private summary() {
+    return `<strong>${((this.course?.length ?? 0) / 1000).toFixed(2)} KM</strong> · ${this.t.points.length} nodes · ${this.t.props.length} objects`
   }
   private ray(x: number, y: number) {
     const ray = new T.Raycaster()
@@ -423,7 +520,7 @@ export class Forge {
     return { p: o, at: -1, problem, label: propNames[o.kind] + ' · ' + Math.round(o.h) + ' m' }
   }
   private clearPreview() {
-    this.preview.visible = false
+    this.preview.visible = !!this.placement || this.provisional >= 0
     const tip = $('#forge-tip')
     if (tip) tip.hidden = true
   }
@@ -433,13 +530,16 @@ export class Forge {
     tip.textContent = label
     tip.classList.toggle('warn', warn)
     tip.hidden = false
-    tip.style.left = Math.max(6, Math.min(innerWidth - tip.offsetWidth - 6, x + 18)) + 'px'
-    tip.style.top = Math.max(66, Math.min(innerHeight - 74, y - 34)) + 'px'
+    this.float(tip, x, y)
+  }
+  private float(el: HTMLElement, x: number, y: number) {
+    el.style.left = Math.max(6, Math.min(innerWidth - el.offsetWidth - 6, x + 18)) + 'px'
+    el.style.top = Math.max(66, Math.min(innerHeight - 74, y - 34)) + 'px'
   }
   private hover(ev: PointerEvent) {
     const { clientX: x, clientY: y } = ev
     this.clearPreview()
-    if (ev.shiftKey || ev.altKey || this.tool === 'world') return
+    if (ev.shiftKey || ev.altKey || this.tool === 'world' || this.tool === 'pieces') return
     const index = this.hit(x, y, false)
     const { points, props } = this.t
     if (index >= 0) {
@@ -479,6 +579,7 @@ export class Forge {
     $('#toast').className = ''
     this.e.canvas.setPointerCapture(ev.pointerId)
     let kind = ev.shiftKey || ev.button === 1 ? 'orbit' : ev.button === 2 || ev.altKey ? 'pan' : 'pick'
+    if (kind === 'pick' && this.tool === 'pieces') kind = 'pan'
     if (kind === 'pick') {
       const index = this.hit(x, y, ev.pointerType === 'touch')
       const n = this.t.points.length
@@ -632,6 +733,8 @@ export class Forge {
         ${btn('finish', 'Finish drawing', 'Check')}`
       if (p) html += '<hr>'
     }
+    if (this.tool === 'pieces')
+      return t.points.length < 2 ? emptyPanel : piecePanel(this.ready, this.piece, this.placement)
     if (this.tool === 'world')
       return `<h3>Environment</h3>${row('Location', select('biome', t.biome, biomes))}${row('Weather', select('weather', t.weather, { clear: 'Clear', rain: 'Rain', mist: 'Mist' }))}
       ${slider('hour', 'Time of day', t.hour, 0, 23.9, 0.1, ' h')}${slider('terrain', 'Terrain relief', t.terrain, 0, 1, 0.05)}${slider('scenery', 'Scenery density', t.scenery, 0, 1, 0.05)}
@@ -682,31 +785,96 @@ export class Forge {
       <div class="maptools interact">${ib('fit', 'Fit circuit (F)', 'Focus')}${ib('snap', 'Snap to 5 m grid (G)', 'Grid3X3', 'ib ' + (this.snap ? 'active' : ''))}${ib('toggle', 'Show or hide details', 'Settings2')}
       <button class="ib" data-action="out" aria-label="Zoom out" title="Zoom out">−</button>${ib('in', 'Zoom in', 'Plus')}</div>
       <span id="forge-tip" hidden></span>
+      <span id="forge-join" hidden></span>
       ${this.shown ? `<section class="inspector">${this.inspector()}</section>` : ''}
       <footer class="interact"><span id="forge-status" role="status"></span><span class="hint">${this.tool === 'draw' && t.points.length >= 3 ? 'Enter to finish' : 'Wheel to zoom'} &nbsp; / &nbsp; Right drag to pan &nbsp; / &nbsp; Shift + drag to orbit</span></footer>
     </main>`
     $<HTMLButtonElement>('[data-action=undo]').disabled = !this.undo.length
     $<HTMLButtonElement>('[data-action=redo]').disabled = !this.redo.length
     this.status()
+    this.labelPiece()
   }
-  private showLibrary() {
+  showLibrary() {
+    this.renderLibrary()
+    account?.refresh().then(() => this.library && this.renderLibrary())
+  }
+  private renderLibrary() {
     this.library = true
-    const list = (ts: Track[], prefix: string) =>
-      ts
-        .map(
-          (t, i) =>
-            `<div class="flex">${btn(prefix + i, escapeText(t.name), 'Route')}${prefix === 'load-' ? ib('remove-' + i, 'Delete saved track', 'Trash2') : ''}</div>`
-        )
-        .join('')
-    ui.insertAdjacentHTML(
-      'beforeend',
-      `<div class="modal"><section class="sheet">
+    const content = `
       <div class="flex"><h2>Track library</h2>${ib('dismiss', 'Close', 'X')}</div>
       <div class="flex">${btn('import', 'Import JSON', 'Upload')}${btn('export', 'Export JSON', 'Download')}</div>
-      <small>Saved on this device</small>${list(profile.tracks, 'load-') || '<p>Save your first circuit to see it here.</p>'}
-      <small>Templates</small>${list(templates, 'template-')}
-    </section></div>`
-    )
+      ${libraryLists()}`
+    // Replacing the whole modal would replay its fade when the account list arrives.
+    const sheet = $('.modal .sheet')
+    if (sheet) sheet.innerHTML = content
+    else
+      ui.insertAdjacentHTML(
+        'beforeend',
+        `<div class="modal"><section class="sheet">${content}</section></div>`
+      )
+  }
+  private saveCircuit() {
+    if (account?.busy) return toast(uploadMessages.busy)
+    const t = this.t
+    const copy = structuredClone(t)
+    if (account) {
+      const { id, revision, name } = this.cloud ?? {}
+      copy.cloud = name === t.name ? { id, revision } : {}
+    }
+    const at = this.entry ? profile.tracks.indexOf(this.entry) : -1
+    profile.tracks[at >= 0 && this.entry!.name === t.name ? at : profile.tracks.length] = copy
+    this.entry = copy
+    const kept = save()
+    if (kept) this.last = JSON.stringify(t)
+    this.status()
+    if (account) this.upload(copy)
+    else if (kept) toast('Circuit saved · Available in Custom Race')
+  }
+  private async upload(entry: Track) {
+    const opened = this.opened,
+      sent = JSON.stringify(this.t)
+    entry.cloud ??= {}
+    const result = await account!.upload(entry)
+    if (result.kind === 'gone') {
+      entry.cloud = {}
+      save()
+    }
+    if (opened === this.opened) {
+      if (result.kind === 'gone') this.cloud = undefined
+      if (result.kind === 'saved' && this.entry === entry) {
+        const { id, revision, track } = result.circuit
+        this.cloud = { id, revision, name: track.name }
+        this.entry = undefined
+        this.last = sent
+      }
+    }
+    toast(uploadMessages[result.kind])
+    if (this.library) this.renderLibrary()
+    if (this.active) this.status()
+  }
+  private async forget(id: number) {
+    const name = account!.circuits.find((c) => c.id === id)?.track.name
+    if (!confirm('Delete ' + name + ' from your account? It disappears on every device.')) return
+    const result = await account!.remove(id)
+    if (result !== 'removed') return toast('Could not delete. Check your connection and sign in.')
+    if (this.cloud?.id === id) {
+      this.cloud = undefined
+      this.last = ''
+      this.status()
+    }
+    if (this.library) this.renderLibrary()
+  }
+  private publish(id: number) {
+    const circuit = account!.circuits.find((c) => c.id === id)
+    if (!circuit) return
+    this.leave()
+    this.race(publicationLap(account!, circuit))
+  }
+  private async unpublish(token: string) {
+    if (!confirm('Unpublish this circuit? The link stops working for everyone.')) return
+    const removed = await account!.unpublish(token)
+    toast(removed ? 'Unpublished · Your circuit is still private' : 'Could not unpublish. Try again.')
+    if (this.library) this.renderLibrary()
   }
   field(key: string, value: string, live = false) {
     const t = this.t
@@ -760,11 +928,17 @@ export class Forge {
       ev.preventDefault()
       return this.action('finish')
     }
+    if (k === 'enter' && this.placement && !(ev.target instanceof HTMLButtonElement)) {
+      ev.preventDefault()
+      return this.action('commit')
+    }
     const id =
       k === 'escape'
         ? this.library
           ? 'dismiss'
-          : 'leave'
+          : this.piece
+            ? 'cancel'
+            : 'leave'
         : ctrl && k === 's'
           ? 'save'
           : ctrl && k === 'd'
@@ -812,22 +986,53 @@ export class Forge {
       if (safe()) this.open(freshTrack())
       return
     }
+    if (key === 'starter') {
+      if (safe()) this.open(starterTrack(), undefined, false, 'straight')
+      return
+    }
+    if (key === 'piece' && isPiece(arg)) this.choosePiece(arg)
+    if (key === 'cancel') this.choosePiece()
+    if (key === 'commit' && this.piece) {
+      const placement = placePiece(t, this.piece)
+      if (!placement) return
+      if (placement.problem) return toast(placement.problem)
+      this.remember()
+      this.t = placement.track
+      if (placement.closes) this.piece = undefined
+      this.redraw()
+      this.keepInView()
+      if (placement.closes && this.ready) toast('Circuit closed · Ready for a test drive')
+    }
     if (key === 'library') return this.showLibrary()
     if (key === 'import') {
       if (safe()) this.file.click()
       return
     }
     if (key === 'load' || key === 'template') {
-      if (safe()) this.open((key === 'load' ? profile.tracks : templates)[n], key === 'load' ? n : -1)
+      if (safe())
+        this.open(
+          (key === 'load' ? profile.tracks : templates)[n],
+          key === 'load' ? profile.tracks[n] : undefined
+        )
       return
     }
+    if (key === 'cloud') {
+      const circuit = account!.circuits.find((c) => c.id === n)
+      if (circuit && safe())
+        this.open({ ...circuit.track, cloud: { id: circuit.id, revision: circuit.revision } })
+      return
+    }
+    if (key === 'upload') return void this.upload(profile.tracks[n])
+    if (key === 'forget') return void this.forget(n)
+    if (key === 'publish') return this.publish(n)
+    if (key === 'unpublish') return void this.unpublish(arg)
+    if (key === 'retry') return this.showLibrary()
     if (key === 'remove') {
       if (!confirm('Remove ' + profile.tracks[n].name + ' from this device?')) return
-      profile.tracks.splice(n, 1)
-      if (n === this.slot) {
-        this.slot = -1
+      if (profile.tracks.splice(n, 1)[0] === this.entry) {
+        this.entry = undefined
         this.last = ''
-      } else if (n < this.slot) this.slot--
+      }
       save()
       this.panel()
       this.showLibrary()
@@ -836,15 +1041,8 @@ export class Forge {
     if (key === 'export' || key === 'save') {
       const problem = inspectTrack(t)
       if (problem) return toast(problem)
-      if (key === 'save') {
-        if (this.slot < 0 || profile.tracks[this.slot].name !== t.name) this.slot = profile.tracks.length
-        profile.tracks[this.slot] = structuredClone(t)
-        if (save()) {
-          this.last = JSON.stringify(t)
-          this.status()
-          toast('Circuit saved · Available in Custom Race')
-        }
-      } else {
+      if (key === 'save') this.saveCircuit()
+      else {
         const a = document.createElement('a')
         a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }))
         a.download = t.name.replace(/[^\w-]/g, '_') + '.json'
@@ -857,7 +1055,7 @@ export class Forge {
     if (key === 'focus' && t.points[n]) {
       this.p = n
       this.o = -1
-      this.tool = 'move'
+      this.useTool('move')
       this.shown = true
       this.target.copy(point(t.points[n]))
       this.radius = clamp(this.radius, 100, 235)
@@ -892,10 +1090,9 @@ export class Forge {
       this.mark()
     }
     if (tools.some(([name]) => name === key)) {
-      this.tool = key
       this.shown = true
-      if (key === 'draw' || key === 'place' || key === 'world') this.p = this.o = -1
-      this.mark()
+      if (key !== 'move' && key !== 'rotate' && key !== 'scale') this.p = this.o = -1
+      this.useTool(key)
     }
     if (key === 'start' && this.p >= 0 && t.start !== this.p) {
       this.remember()

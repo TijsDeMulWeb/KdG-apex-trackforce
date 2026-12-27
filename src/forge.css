@@ -49,7 +49,8 @@
 #forge-state:empty {
   display: none;
 }
-#forge-tip {
+#forge-tip,
+#forge-join {
   position: absolute;
   pointer-events: none;
   padding: 0.55em 0.8em;
@@ -59,7 +60,11 @@
   font-size: 0.95em;
   border-radius: 2px;
 }
-#forge-tip.warn {
+#forge-join {
+  max-width: 19em;
+}
+#forge-tip.warn,
+#forge-join.warn {
   border-color: var(--accent);
 }
 .forge .legend {
@@ -117,6 +122,38 @@
 }
 .bad {
   color: #ffb574;
+}
+#forge-status .open {
+  color: #b9cbe6;
+}
+.palettes {
+  display: grid;
+  gap: 0.4em;
+}
+.palette {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4em;
+}
+.palette.stunts {
+  grid-template-columns: repeat(4, 1fr);
+}
+.palette.splits {
+  grid-template-columns: repeat(2, 1fr);
+}
+.inspector .palette.splits .btn {
+  flex-direction: row;
+  padding-block: 0.55em;
+}
+.inspector .palette .btn {
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.9em 0.3em;
+}
+.palette svg {
+  width: 1.9em;
+  height: 1.9em;
 }
 .good {
   color: #65f7c5;
@@ -262,6 +299,17 @@
   border-top: 3px solid var(--accent);
   box-shadow: 0 24px 80px #04050988;
 }
+.share input {
+  flex: 1;
+  min-width: 0;
+}
+.published {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.2em 0 0.8em 0.9em;
+  border-left: 2px solid var(--accent);
+}
 .sheet h2 {
   margin-bottom: 0.25em;
 }
@@ -328,6 +376,14 @@
   .forge footer {
     min-height: 4em;
   }
+  .forge .inspector .palette .btn {
+    gap: 0.25em;
+    padding: 0.4em 0.2em;
+  }
+  .forge .palette svg {
+    width: 1.5em;
+    height: 1.5em;
+  }
   #forge-status .bad {
     display: block;
     margin: 0.32em 0 0;
@@ -348,6 +404,12 @@
   }
   .forge .inspector {
     max-height: 34vh;
+  }
+  .forge .palettes {
+    gap: 0.3em;
+  }
+  .forge .inspector h3:has(+ .palettes) {
+    display: none;
   }
   .maptools {
     gap: 0.05em;

@@ -204,7 +204,8 @@ class Strip {
     return obj
   }
 }
-export function roadModel(course: Course, mode: 'race' | 'editor' | 'menu' | 'drag') {
+/** The editor can hide the section after node `hidden` while its route is provisional. */
+export function roadModel(course: Course, mode: 'race' | 'editor' | 'menu' | 'drag', hidden = -1) {
   const group = new T.Group(),
     { track, samples } = course
   const road = new Strip(),
@@ -219,6 +220,7 @@ export function roadModel(course: Course, mode: 'race' | 'editor' | 'menu' | 'dr
     pieces.push(g)
   }
   for (let i = 0; i < samples.length; i++) {
+    if (samples[i].index === hidden) continue
     const a = samples[i],
       b = samples[(i + 1) % samples.length],
       wa = a.width / 2,
@@ -289,7 +291,7 @@ export function roadModel(course: Course, mode: 'race' | 'editor' | 'menu' | 'dr
       x = (i % 2 ? -1 : 1) * course.at(s).width * 0.2
     const a = course.at(s + 2.49),
       b = course.at(s + 2.62)
-    if (mode === 'menu' && i < 2) continue
+    if ((mode === 'menu' && i < 2) || a.index === hidden) continue
     decals.road(a, b, x - 1.4, x + 1.4, 0.02, 0xf4f0e2)
     for (const f of [-1, 1]) decals.road(course.at(s + 0.81), b, x + 1.29 * f, x + 1.4 * f, 0.02, 0xf4f0e2)
   }

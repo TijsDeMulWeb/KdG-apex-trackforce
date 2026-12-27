@@ -1,0 +1,110 @@
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-800-italic.css';
+
+:root {
+  color-scheme: dark;
+  font:
+    500 16px/1.4 Barlow,
+    Arial,
+    sans-serif;
+}
+
+body {
+  display: grid;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  place-items: center;
+  color: #fff;
+  background: #0b0d12;
+}
+
+main {
+  width: min(100%, 380px);
+}
+
+.brand,
+h1 {
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-style: italic;
+  font-weight: 800;
+}
+
+.brand {
+  margin: 0;
+  color: #ff5217;
+  font-size: 1.5rem;
+}
+
+.brand span {
+  color: #c0c6ce;
+  font-size: 1rem;
+}
+
+h1 {
+  margin: 8px 0 24px;
+  font-size: 2.6rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+form {
+  display: grid;
+  gap: 6px;
+}
+
+label {
+  margin-top: 10px;
+  color: #c0c6ce;
+}
+
+input,
+button {
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  border-radius: 2px;
+  font: inherit;
+}
+
+input {
+  padding: 0 12px;
+  border: 1px solid #ffffff26;
+  color: #fff;
+  background: #151920;
+}
+
+input[aria-invalid='true'] {
+  border-color: #ff8a70;
+}
+
+button {
+  margin-top: 20px;
+  border: 0;
+  color: #fff;
+  background: #d63f0c;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+a {
+  color: #ff7a4a;
+}
+
+.error {
+  margin: 0;
+  color: #ff8a70;
+}
+
+.back {
+  display: inline-block;
+  margin-top: 8px;
+  color: #c0c6ce;
+}

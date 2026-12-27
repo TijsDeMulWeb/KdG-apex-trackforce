@@ -53,6 +53,12 @@ const snap = async (name) => {
   await page.waitForTimeout(330)
   await page.screenshot({ path: '.test/' + name + '.jpg', quality: 94 })
 }
+const drag = async (x, y, x2, y2) => {
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x2, y2, { steps: 4 })
+  await page.mouse.up()
+}
 const loaded = () => page.locator('#loading').waitFor({ state: 'hidden', timeout: 24000 })
 const data = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), slot)
 const reserve = async () => parseFloat(await page.locator('#reserve').innerText())
@@ -66,6 +72,12 @@ const crash = async () => {
 try {
   await page.addInitScript(
     ({ slot, course }) => {
+      // Later fixtures travel in window.name. A file:// reload on a busy machine can come up
+      // with empty storage, so they are written before the game reads it.
+      if (window.name) {
+        localStorage.setItem(slot, window.name)
+        window.name = ''
+      }
       if (!localStorage.getItem(slot))
         localStorage.setItem(
           slot,
@@ -217,6 +229,195 @@ try {
   assert.deepEqual((await data()).parts, fixed.parts)
   assert.deepEqual(errors, [])
   console.log('Emergency service with zero credits, insufficient funds, and per-car isolation passed')
+
+  // Browsing the garage only previews. "Select car" is what changes the race car.
+  const fixture = await data()
+  Object.assign(fixture, { car: 0, credits: 50000, colors: [0, 1, 2], career: [0, 0, 0, 0, 0] })
+  for (const d of fixture.damage) for (const k in d) d[k] = 0
+  for (const p of fixture.parts) for (const k in p) p[k] = 0
+  fixture.damage[0].engine = 0.9
+  const garageSave = async (overrides = {}) => {
+    await page.evaluate((json) => (window.name = json), JSON.stringify({ ...fixture, ...overrides }))
+    await page.reload()
+    await loaded()
+  }
+  const count = (s) => page.locator(s).count()
+  const inPane = (action) =>
+    page.locator('.pane [data-action=' + action + ']').evaluate((n) => {
+      const box = n.getBoundingClientRect(),
+        pane = n.closest('.pane').getBoundingClientRect()
+      return box.top >= pane.top && box.bottom <= pane.bottom + 1
+    })
+  const shownCar = () => page.locator('.garselect h2').textContent()
+  const homeCar = () => page.locator('.carswitch b').textContent()
+  const credits = () => page.locator('.funds').textContent()
+  const racingIn = async () => {
+    await loaded()
+    await page.keyboard.press('Escape')
+    await page.locator('.sheet').waitFor()
+    const text = await page.locator('.sheet small').first().textContent()
+    await act('exit')
+    return text
+  }
+  await page.setViewportSize({ width: 1440, height: 810 })
+  await garageSave()
+  await act('garage')
+  assert.match(await page.locator('.carstate').textContent(), /Selected/)
+  assert.equal(await count('[data-action=select-car]'), 0)
+  await act('next')
+  assert.equal(await shownCar(), 'Strada GT')
+  assert.equal((await data()).car, 0)
+  assert.equal(await count('.pane [data-action=play], .pane [data-action=rejoin]'), 0)
+  const compare = await page.locator('.compare').textContent()
+  assert.match(compare, /Compared with Veloce R/)
+  assert.match(compare, /-41/)
+  assert.match(await page.locator('.condition').textContent(), /No damage/)
+  await act('car-0')
+  assert.match(await page.locator('.condition').textContent(), /Engine 90%.*CR 1,670/s)
+  await act('car-1')
+  assert.match(await page.locator('[data-action=car-0]').textContent(), /Selected.*CR 1,670/s)
+  assert.doesNotMatch(await page.locator('[data-action=car-1]').textContent(), /CR/)
+  await snap('garage-compare')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await snap('garage-compare-narrow')
+  await page.setViewportSize({ width: 1440, height: 810 })
+  await act('home')
+  assert.equal(await homeCar(), 'Veloce R')
+  assert.equal((await data()).car, 0)
+  await act('garage')
+  assert.equal(await shownCar(), 'Veloce R')
+
+  await act('car-2')
+  assert.match(await page.locator('.pane').textContent(), /Win Summit Sprint to unlock/)
+  assert.equal(await count('[data-action=select-car], .shop-tabs, .job, .pane [data-action=play]'), 0)
+  assert.equal(await count('.swatches button:disabled'), 12)
+  const untouched = await data()
+  await page.locator('[data-action=paint-4]').click({ force: true })
+  await page.locator('[data-action=paint-4]').dispatchEvent('click')
+  assert.deepEqual(await data(), untouched)
+  await snap('garage-locked')
+  await act('home')
+  assert.equal(await homeCar(), 'Veloce R')
+  console.log('Preview, locked preview and leaving keep the selected car passed')
+
+  await act('garage')
+  await act('car-1')
+  await act('tab-style')
+  await act('paint-4')
+  await act('tab-upgrades')
+  const grip = await page.locator('.compare').textContent()
+  await act('install-tires')
+  const bought = await data()
+  assert.deepEqual(bought.colors, [0, 4, 2])
+  assert.equal(bought.parts[1].tires, 1)
+  assert.equal(bought.parts[0].tires, 0)
+  assert.equal(bought.credits, 50000 - 3200)
+  assert.equal(bought.car, 0)
+  assert.equal(await credits(), 'CR 46,800')
+  assert.notEqual(await page.locator('.compare').textContent(), grip)
+  await page.reload()
+  await loaded()
+  assert.equal(await homeCar(), 'Veloce R')
+  await act('garage')
+  await act('car-1')
+  await act('select-car')
+  assert.equal((await data()).car, 1)
+  assert.match(await page.locator('.carstate').textContent(), /Selected/)
+  await page.reload()
+  await loaded()
+  assert.equal(await homeCar(), 'Strada GT')
+  await act('play')
+  await act('quick')
+  assert.match(await racingIn(), /Strada GT/)
+  console.log('Purchase targeting, explicit selection, reload and race start passed')
+
+  // A damaged car hands a blocked race to the garage and resumes it after repairs.
+  await garageSave()
+  await act('play')
+  await act('quick')
+  await page.locator('.garage .health.urgent').waitFor()
+  assert.ok(await inPane('repair-all'), 'the repair action needs no scrolling')
+  await act('car-1')
+  assert.equal(await count('[data-action=rejoin]'), 0)
+  await act('car-0')
+  await act('repair-all')
+  assert.ok(await inPane('rejoin'), 'the start action needs no scrolling')
+  await act('car-1')
+  assert.equal(await count('[data-action=rejoin]'), 0)
+  assert.equal((await data()).car, 0)
+  await act('car-0')
+  await act('rejoin')
+  assert.match(await racingIn(), /Veloce R/)
+  await garageSave()
+  await act('play')
+  await act('quick')
+  await act('car-1')
+  await act('select-car')
+  await act('rejoin')
+  assert.match(await racingIn(), /Strada GT/)
+  assert.equal((await data()).damage[0].engine, 0.9)
+  console.log('Repair and car swap before resuming a race passed')
+
+  // Keyboard and gamepad reach the selector and confirm without a pointer.
+  const focused = () => page.evaluate(() => document.activeElement?.dataset?.action)
+  const frames = () =>
+    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const tap = async (button) => {
+    for (const pressed of [true, false]) {
+      await page.evaluate(([i, v]) => (window.pad.buttons[i].pressed = v), [button, pressed])
+      await frames()
+    }
+  }
+  const walk = async (action, step) => {
+    for (let i = 0; i < 24 && (await focused()) !== action; i++) await step()
+    assert.equal(await focused(), action)
+  }
+  const devices = {
+    keyboard: {
+      down: () => page.keyboard.press('ArrowDown'),
+      right: () => page.keyboard.press('ArrowRight'),
+      select: () => page.keyboard.press('Enter'),
+    },
+    gamepad: { down: () => tap(13), right: () => tap(15), select: () => tap(0) },
+  }
+  for (const [name, device] of Object.entries(devices)) {
+    await garageSave()
+    for (let i = 0; i < 4; i++) await device.down()
+    await device.select()
+    await page.locator('.garage').waitFor()
+    await walk('car-0', device.down)
+    await device.right()
+    assert.equal(await shownCar(), 'Strada GT', name)
+    assert.equal(await focused(), 'car-1', name)
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle),
+      'solid',
+      name
+    )
+    assert.equal((await data()).car, 0, name)
+    await walk('select-car', device.down)
+    await device.select()
+    assert.equal((await data()).car, 1, name)
+    assert.equal(await focused(), 'play', name)
+  }
+  console.log('Keyboard and gamepad preview and confirmation passed')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await garageSave({ quality: 1 })
+  await act('garage')
+  assert.equal(await page.locator('.garage .pane').evaluate((n) => getComputedStyle(n).animationName), 'none')
+  await page.mouse.move(1100, 420)
+  const model = () => page.screenshot({ clip: { x: 640, y: 200, width: 760, height: 440 } })
+  await page.waitForTimeout(400)
+  const still = await model()
+  await page.waitForTimeout(1200)
+  assert.ok(still.equals(await model()), 'reduced motion holds the garage camera still')
+  await drag(1100, 420, 900, 420)
+  await page.waitForTimeout(200)
+  assert.ok(!still.equals(await model()), 'dragging rotates the car')
+  assert.equal(await page.locator('#view').evaluate((n) => getComputedStyle(n).cursor), 'grab')
+  assert.deepEqual(errors, [])
+  console.log('Reduced motion and drag to rotate passed')
 } catch (error) {
   console.error(error, errors)
   await snap('workshop-failure')

@@ -1,0 +1,45 @@
+.community .search {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 0.6em 0.8em;
+  background: #121822ca;
+  border: 1px solid #fff4;
+  color: white;
+  font: inherit;
+}
+.community .results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+.community .circuit {
+  display: flex;
+  gap: 0.3em;
+}
+.community .circuit .choice {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6em 0.8em;
+  gap: 0.8em;
+}
+.community .circuit .choice > svg {
+  width: 4.4em;
+  height: 4.4em;
+  flex-shrink: 0;
+}
+.community .circuit .choice div {
+  min-width: 0;
+  gap: 0.25em;
+}
+.community .circuit h3 {
+  overflow-wrap: anywhere;
+}
+.community .circuit .btn {
+  flex-shrink: 0;
+  align-self: stretch;
+}
+.community .pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

@@ -1,37 +1,54 @@
 import './style.css'
+import { choosing } from './account/dialog'
+import { askWhenIdle, openProgress } from './account/progress'
 import { Engine } from './engine'
 import { Forge } from './forge'
+import { account as cloud } from './forge/cloudLibrary'
 import { Input } from './input'
 import { Race, type EventSpec } from './race'
 import { Menu } from './menu'
+import { copyLink } from './shareLink'
+import { shared, withdrawn } from './publication'
 import { Sound } from './sound'
 import { profile, save } from './save'
 import { mod } from './types'
 import { critical } from './parts'
+import { TrackWars } from './trackWars/trackWars'
 import { homeMenu, loading, ready, ui, $, account, toast } from './ui'
 
 async function start() {
+  await openProgress()
   const engine = new Engine(),
     sound = new Sound()
   let race: Race | null = null,
     busy = true
   const input = new Input(command)
-  const menu = new Menu(engine, raceStart, () => forge.open())
+  const menu = new Menu(
+    engine,
+    raceStart,
+    () => forge.open(),
+    () => trackWars.open()
+  )
   const forge = new Forge(
     engine,
     () => menu.home(),
-    (track) => raceStart({ mode: 'Test drive', track, laps: 0, opponents: 0, difficulty: 0 })
+    (track) => raceStart({ mode: 'Test drive', track, laps: 0, opponents: 0, difficulty: 0 }),
+    raceStart
   )
+  const trackWars = new TrackWars(engine, input, raceStart, () => menu.play())
   const driving = () => !!race && !race.paused && !race.done
   const locked = () => busy || !!race?.paused || !!race?.done
-  await engine.load()
-  homeMenu(0)
+  askWhenIdle(() => !busy && !race && !forge.active && !trackWars.active)
+  await Promise.all([engine.load(), cloud?.refresh()])
+  if (shared) menu.shared(shared)
+  else if (withdrawn) menu.community.withdrawn()
+  else homeMenu(0)
   engine.render(0)
   ready()
   busy = false
   let last = performance.now()
   function raceStart(spec: EventSpec) {
-    if (spec.mode !== 'Test drive' && critical(profile.damage[profile.car])) {
+    if (spec.mode !== 'Test drive' && !spec.turn && !spec.server && critical(profile.damage[profile.car])) {
       service(spec)
       return
     }
@@ -49,10 +66,16 @@ async function start() {
             () => {
               race = null
               input.clear()
+              if (spec.turn) return
               if (spec.mode === 'Test drive') forge.enter()
-              else {
+              else if (spec.mode === 'Ranked lap') menu.shared(menu.circuit!)
+              else if (spec.server) {
+                forge.enter()
+                forge.showLibrary()
+              } else {
                 menu.home()
                 if (spec.mode === 'Career') menu.career()
+                if (spec.community) menu.community.show()
               }
             },
             () => raceStart(spec),
@@ -63,7 +86,10 @@ async function start() {
         } catch (err) {
           console.error(err)
           race = null
-          menu.home()
+          if (spec.turn) trackWars.show()
+          else if (spec.mode === 'Ranked lap') menu.shared(menu.circuit!)
+          else if (spec.server) forge.enter()
+          else menu.home()
           toast('Race could not load. Check the circuit and try again.')
         } finally {
           busy = false
@@ -86,8 +112,10 @@ async function start() {
       profile.mute = !profile.mute
       save()
       $('.account').outerHTML = account()
+      if (!race && !forge.active && menu.view === 'home') menu.highlight(menu.current)
       return
     }
+    if (id.startsWith('copylink-')) return void copyLink(id.slice(9))
     if (race) {
       race.action(id)
       return
@@ -96,11 +124,15 @@ async function start() {
       forge.action(id)
       return
     }
+    if (trackWars.active) {
+      trackWars.action(id)
+      return
+    }
     if (engine.mode === 'garage' && (id === 'career' || id === 'play')) engine.home()
     menu.action(id)
   }
   function command(id: string) {
-    if (busy) return
+    if (busy || choosing()) return
     if (driving() || ['pause', 'cam', 'respawn'].includes(id)) {
       race?.action(id)
       return
@@ -115,7 +147,7 @@ async function start() {
         ;(document.activeElement as HTMLElement)?.blur()
         menu.highlight(menu.current + (id === 'up' ? -1 : 1))
         sound.play('hover')
-      } else if (id === 'select') $('.mode.current').click()
+      } else if (id === 'select') $('.home [data-nav].current').click()
       else if (id === 'left' || id === 'right') action(id === 'left' ? 'prev' : 'next')
       return
     }
@@ -167,7 +199,8 @@ async function start() {
   ui.addEventListener('pointerover', (ev) => {
     const n = (ev.target as Element).closest('button')
     if (!n || n.contains(ev.relatedTarget as Node | null)) return
-    if (n.classList.contains('mode')) menu.highlight(Array.from(n.parentElement!.children).indexOf(n))
+    if (n.matches('.home [data-nav]'))
+      menu.highlight(Array.from(ui.querySelectorAll('[data-nav]')).indexOf(n))
     if (!race) sound.play('hover')
   })
   document.addEventListener('pointerdown', () => sound.unlock(), { capture: true })
