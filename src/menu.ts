@@ -7,6 +7,8 @@ import { profile, recordKey, escapeText, save, unlocked } from './save'
 import { diagram, cameraNames, type EventMode, type EventSpec } from './race'
 import { cars, clock, mod, pad, biomes, type Track } from './types'
 import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Icon } from './ui'
+import { driverMenu } from './account/driverMenu'
+import { logout, register, signIn } from './account/session'
 import './menu.css'
 
 const difficulty = { 0: 'Club', 1: 'Pro', 2: 'Elite' }
@@ -106,7 +108,14 @@ export class Menu {
     else if (id === 'settings') {
       if (this.e.mode !== 'menu') this.e.home()
       this.settings()
-    } else if (id === 'prev' || id === 'next') {
+    } else if (id === 'driver') {
+      if (this.e.mode !== 'menu') this.e.home()
+      this.view = 'driver'
+      page('Driver', driverMenu(), 'events')
+    } else if (id === 'sign-in') signIn()
+    else if (id === 'register') register()
+    else if (id === 'logout') logout()
+    else if (id === 'prev' || id === 'next') {
       const delta = id === 'prev' ? -1 : 1
       let car = mod(this.displayed + delta, cars.length)
       if (this.view !== 'garage' && !unlocked(car)) car = mod(car + delta, cars.length)

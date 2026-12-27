@@ -1,5 +1,16 @@
 <?php
 
+use App\Http\Controllers\RegistrationsController;
+use App\Http\Controllers\SessionsController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'game')->name('game.index');
+
+Route::middleware('guest')->group(function () {
+    Route::get('register', [RegistrationsController::class, 'create'])->name('register.create');
+    Route::post('register', [RegistrationsController::class, 'store'])->middleware('throttle:10,1')->name('register.store');
+    Route::get('login', [SessionsController::class, 'create'])->name('login.create');
+    Route::post('login', [SessionsController::class, 'store'])->name('login.store');
+});
+
+Route::post('logout', [SessionsController::class, 'destroy'])->middleware('auth')->name('logout.destroy');

@@ -61,11 +61,15 @@ import {
   MoveVertical,
   Zap,
   PaintBucket,
+  LogIn,
+  LogOut,
+  UserPlus,
 } from 'lucide'
 import { apexLogo } from './road'
 import { profile, escapeText, unlocked } from './save'
 import { cars, pad } from './types'
 import { critical } from './parts'
+import { session } from './account/session'
 const icons = {
   Play,
   Trophy,
@@ -128,6 +132,9 @@ const icons = {
   MoveVertical,
   Zap,
   PaintBucket,
+  LogIn,
+  LogOut,
+  UserPlus,
 }
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name]).outerHTML
@@ -149,8 +156,8 @@ export const logo = `<div class="brand">${apexLogo}<div><i></i>TRACKFORGE<i></i>
 export const money = (v: number) => `<span class="credit">CR</span> ${v.toLocaleString('en-US')}`
 export function account() {
   return `<div class="account">
-    <button class="driver" data-action="settings" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
-    <div><strong>${escapeText(profile.driver)}</strong><small>LV. ${pad(1 + Math.floor(profile.stars / 1000))}<span><i style="width:${Math.max(4, (profile.stars % 1000) / 10)}%"></i></span></small></div></button>
+    <button class="driver" data-action="${session ? 'driver' : 'settings'}" title="Driver profile"><svg class="helmet" viewBox="0 0 32 32"><path fill="currentColor" d="M4.5 24C1 12 7 3 17 3c6 0 10 3 12 9L14 13l1.5 4 14 2 1 7-14 3z"/><path d="M17 14.5l12-1 1 4-12-1Z" fill="#ff581c"/></svg>
+    <div><strong>${escapeText(session?.name ?? profile.driver)}</strong><small>LV. ${pad(1 + Math.floor(profile.stars / 1000))}<span><i style="width:${Math.max(4, (profile.stars % 1000) / 10)}%"></i></span></small></div></button>
     <span class="funds">${money(profile.credits)}</span>
     ${ib('mute', profile.mute ? 'Enable sound' : 'Mute sound', profile.mute ? 'VolumeX' : 'Volume2', 'sound')}</div>`
 }

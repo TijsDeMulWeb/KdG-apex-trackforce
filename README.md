@@ -15,6 +15,10 @@ Then open http://kdg-apex-trackforce.test. `composer setup` installs dependencie
 
 The web edition and the standalone file have different origins, so each keeps its own progress and circuits. Moving between them, or between the dev server and another host name, does not carry saves over. Use **Library → Export JSON** to move circuits.
 
+## Accounts
+
+In the web edition, the driver button in the top left opens sign in and registration. Accounts are optional. Progress and circuits are still stored in the browser, so guests and signed in players on the same browser share them. The standalone file has no accounts.
+
 ## Driving
 
 | Action | Keyboard | Standard gamepad |

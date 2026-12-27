@@ -50,5 +50,16 @@
     <div id="ui"></div>
     <div id="toast" role="status"></div>
     <div id="loading">APEX &nbsp; / &nbsp; TRACKFORGE</div>
+    @auth
+      <div id="session" data-name="{{ auth()->user()->name }}" hidden></div>
+      <form id="logout" method="post" action="{{ route('logout.destroy') }}" hidden>@csrf</form>
+    @else
+      <div
+        id="session"
+        data-login-url="{{ route('login.create') }}"
+        data-register-url="{{ route('register.create') }}"
+        hidden
+      ></div>
+    @endauth
   </body>
 </html>
