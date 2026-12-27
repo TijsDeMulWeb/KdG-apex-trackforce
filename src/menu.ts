@@ -13,7 +13,7 @@ import { account as cloud } from './forge/cloudLibrary'
 import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
 import { type SharedCircuit } from './publication'
 import { rankedLap, rankings, showStandings } from './community/rankings'
-import { logout, register, session, signIn } from './account/session'
+import { emailSignIn, logout, register, session, signIn } from './account/session'
 import { CommunityLibrary } from './community/library'
 import './menu.css'
 
@@ -131,6 +131,7 @@ export class Menu {
       if (this.e.mode !== 'menu') this.e.home()
       this.driver()
     } else if (id === 'sign-in') signIn()
+    else if (id === 'email-login') emailSignIn()
     else if (id === 'register') register()
     else if (id === 'logout') logout()
     else if (id === 'prev' || id === 'next') {

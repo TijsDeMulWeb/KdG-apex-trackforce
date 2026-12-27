@@ -21,7 +21,8 @@ export function driverMenu() {
     ? `<small>Signed in as ${escapeText(session.name)}</small>
       ${choice('logout', 'Log out', 'Keep racing as a guest', 'LogOut')}`
     : `<small>Racing as a guest</small>
-      ${choice('sign-in', 'Sign in', 'Use your APEX account', 'LogIn', 'lead')}
+      ${choice('sign-in', 'Sign in with Launcher', 'Use your MCT account', 'LogIn', 'lead')}
+      ${choice('email-login', 'Sign in with email', 'Use your APEX account', 'LogIn')}
       ${choice('register', 'Create account', 'Email and password', 'UserPlus')}`
 
   return account + settings

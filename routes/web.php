@@ -4,7 +4,9 @@ use App\Http\Controllers\CircuitPublicationsController;
 use App\Http\Controllers\CircuitsController;
 use App\Http\Controllers\CommunityCircuitsController;
 use App\Http\Controllers\DriverProfilesController;
+use App\Http\Controllers\HandleLauncherCallbackController;
 use App\Http\Controllers\RankedLapsController;
+use App\Http\Controllers\RedirectToLauncherController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
 use App\Models\Circuit;
@@ -23,6 +25,8 @@ Route::get('publications/{publication}', [CircuitPublicationsController::class, 
 Route::get('publications/{publication}/ranked-laps', [RankedLapsController::class, 'index'])->name('rankedLaps.index');
 
 Route::middleware('guest')->group(function () {
+    Route::get('auth/redirect', RedirectToLauncherController::class)->name('launcher.redirect');
+    Route::get('auth/callback', HandleLauncherCallbackController::class)->name('launcher.callback');
     Route::get('register', [RegistrationsController::class, 'create'])->name('register.create');
     Route::post('register', [RegistrationsController::class, 'store'])->middleware('throttle:10,1')->name('register.store');
     Route::get('login', [SessionsController::class, 'create'])->name('login.create');
