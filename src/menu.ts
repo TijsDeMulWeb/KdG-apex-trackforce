@@ -9,6 +9,7 @@ import { cars, clock, mod, pad, biomes, type Track } from './types'
 import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Icon } from './ui'
 import { profilePanel } from './profile/panel'
 import { careerEvents } from './profile/summary'
+import { account as cloud } from './forge/cloudLibrary'
 import { logout, register, session, signIn } from './account/session'
 import './menu.css'
 
@@ -70,7 +71,7 @@ export class Menu {
     window.addEventListener('offline', reconnect)
   }
   get available() {
-    return [...tracks, ...profile.tracks]
+    return [...tracks, ...profile.tracks, ...(cloud?.circuits.map((c) => c.track) ?? [])]
   }
   get selected() {
     return this.available[this.route] ?? tracks[0]

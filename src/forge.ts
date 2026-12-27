@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { Course } from './course'
 import { anchorGates, coursePreview, gateAt, neighborError, resnapGates, withNode } from './forgeLayout'
 import { ForgePreview, directionArrows } from './forgePreview'
+import { account, type Upload } from './forge/cloudLibrary'
+import { libraryLists } from './forge/libraryView'
 import { emptyPanel, isPiece, piecePanel } from './forge/piecePanel'
 import { placePiece, returnUnfinished, starterTrack, type PieceId, type Placement } from './forge/pieces'
 import { type Engine, dispose } from './engine'
@@ -20,6 +22,15 @@ const tools: [string, string, Icon][] = [
   ['place', 'Objects', 'Trees'],
   ['world', 'World', 'Globe'],
 ]
+const uploadMessages: Record<Upload['kind'], string> = {
+  saved: 'Circuit saved to your account · Available in Custom Race',
+  conflict: 'Changed on another device. Kept here · Rename it to save a copy',
+  gone: 'Deleted from your account. Kept here · Save again to add it back',
+  offline: 'Account unreachable. Circuit kept on this device',
+  signedOut: 'Signed out. Circuit kept on this device',
+  rejected: 'Account refused the circuit. Kept on this device',
+  busy: 'Still saving. Try again in a moment',
+}
 const example = () => structuredClone(tracks[0])
 const point = (p: Point) => new T.Vector3(p.x, p.h, p.z)
 const gridSize = 5
@@ -66,7 +77,10 @@ export class Forge {
   private theta = 0
   private drag?: Drag
   private course?: Course
-  private slot = -1
+  /** The circuit's copy on this device, and the account circuit it was opened from. */
+  private entry?: Track
+  private cloud?: { id: number; revision: number; name: string }
+  private opened = 0
   private last = ''
   private sliding = ''
   private shown = true
@@ -144,16 +158,19 @@ export class Forge {
         if (!file || !this.active) return
         if (file.size > 256000) throw Error('Choose a JSON file smaller than 256 KB.')
         const track = readTrack(await file.text())
-        if (this.active) this.open(track, -1, true)
+        if (this.active) this.open(track, undefined, true)
       } catch (err) {
         toast((err as Error).message)
       }
       this.file.value = ''
     }
   }
-  open(track: Track = example(), slot = -1, imported = false, piece?: PieceId) {
-    this.t = structuredClone(track)
-    this.slot = slot
+  open(track: Track = example(), entry?: Track, imported = false, piece?: PieceId) {
+    const { cloud, ...copy } = structuredClone(track)
+    this.t = copy
+    this.entry = entry
+    this.cloud = cloud?.id ? { id: cloud.id, revision: cloud.revision!, name: copy.name } : undefined
+    this.opened++
     this.last = imported ? '' : JSON.stringify(this.t)
     this.undo = []
     this.redo = []
@@ -382,8 +399,11 @@ export class Forge {
     if (!el) return
     const problem = inspectTrack(this.t)
     const state = $('#forge-state')
-    if (state)
-      state.textContent = this.last !== JSON.stringify(this.t) ? 'Unsaved' : this.slot >= 0 ? 'Saved' : ''
+    if (state) {
+      let saved = this.entry || this.cloud ? 'Saved' : ''
+      if (account && this.entry?.cloud) saved = 'Not in account'
+      state.textContent = this.last !== JSON.stringify(this.t) ? 'Unsaved' : saved
+    }
     const test = $('[data-action=test]')
     if (test) test.title = problem || 'Drive this circuit'
     const pieces = this.tool === 'pieces'
@@ -772,23 +792,74 @@ export class Forge {
     this.labelPiece()
   }
   private showLibrary() {
+    this.renderLibrary()
+    account?.refresh().then(() => this.library && this.renderLibrary())
+  }
+  private renderLibrary() {
     this.library = true
-    const list = (ts: Track[], prefix: string) =>
-      ts
-        .map(
-          (t, i) =>
-            `<div class="flex">${btn(prefix + i, escapeText(t.name), 'Route')}${prefix === 'load-' ? ib('remove-' + i, 'Delete saved track', 'Trash2') : ''}</div>`
-        )
-        .join('')
-    ui.insertAdjacentHTML(
-      'beforeend',
-      `<div class="modal"><section class="sheet">
+    const content = `
       <div class="flex"><h2>Track library</h2>${ib('dismiss', 'Close', 'X')}</div>
       <div class="flex">${btn('import', 'Import JSON', 'Upload')}${btn('export', 'Export JSON', 'Download')}</div>
-      <small>Saved on this device</small>${list(profile.tracks, 'load-') || '<p>Save your first circuit to see it here.</p>'}
-      <small>Templates</small>${list(templates, 'template-')}
-    </section></div>`
-    )
+      ${libraryLists()}`
+    // Replacing the whole modal would replay its fade when the account list arrives.
+    const sheet = $('.modal .sheet')
+    if (sheet) sheet.innerHTML = content
+    else
+      ui.insertAdjacentHTML(
+        'beforeend',
+        `<div class="modal"><section class="sheet">${content}</section></div>`
+      )
+  }
+  private saveCircuit() {
+    if (account?.busy) return toast(uploadMessages.busy)
+    const t = this.t
+    const copy = structuredClone(t)
+    if (account) {
+      const { id, revision, name } = this.cloud ?? {}
+      copy.cloud = name === t.name ? { id, revision } : {}
+    }
+    const at = this.entry ? profile.tracks.indexOf(this.entry) : -1
+    profile.tracks[at >= 0 && this.entry!.name === t.name ? at : profile.tracks.length] = copy
+    this.entry = copy
+    const kept = save()
+    if (kept) this.last = JSON.stringify(t)
+    this.status()
+    if (account) this.upload(copy)
+    else if (kept) toast('Circuit saved · Available in Custom Race')
+  }
+  private async upload(entry: Track) {
+    const opened = this.opened,
+      sent = JSON.stringify(this.t)
+    entry.cloud ??= {}
+    const result = await account!.upload(entry)
+    if (result.kind === 'gone') {
+      entry.cloud = {}
+      save()
+    }
+    if (opened === this.opened) {
+      if (result.kind === 'gone') this.cloud = undefined
+      if (result.kind === 'saved' && this.entry === entry) {
+        const { id, revision, track } = result.circuit
+        this.cloud = { id, revision, name: track.name }
+        this.entry = undefined
+        this.last = sent
+      }
+    }
+    toast(uploadMessages[result.kind])
+    if (this.library) this.renderLibrary()
+    if (this.active) this.status()
+  }
+  private async forget(id: number) {
+    const name = account!.circuits.find((c) => c.id === id)?.track.name
+    if (!confirm('Delete ' + name + ' from your account? It disappears on every device.')) return
+    const result = await account!.remove(id)
+    if (result !== 'removed') return toast('Could not delete. Check your connection and sign in.')
+    if (this.cloud?.id === id) {
+      this.cloud = undefined
+      this.last = ''
+      this.status()
+    }
+    if (this.library) this.renderLibrary()
   }
   field(key: string, value: string, live = false) {
     const t = this.t
@@ -901,7 +972,7 @@ export class Forge {
       return
     }
     if (key === 'starter') {
-      if (safe()) this.open(starterTrack(), -1, false, 'straight')
+      if (safe()) this.open(starterTrack(), undefined, false, 'straight')
       return
     }
     if (key === 'piece' && isPiece(arg)) this.choosePiece(arg)
@@ -923,16 +994,28 @@ export class Forge {
       return
     }
     if (key === 'load' || key === 'template') {
-      if (safe()) this.open((key === 'load' ? profile.tracks : templates)[n], key === 'load' ? n : -1)
+      if (safe())
+        this.open(
+          (key === 'load' ? profile.tracks : templates)[n],
+          key === 'load' ? profile.tracks[n] : undefined
+        )
       return
     }
+    if (key === 'cloud') {
+      const circuit = account!.circuits.find((c) => c.id === n)
+      if (circuit && safe())
+        this.open({ ...circuit.track, cloud: { id: circuit.id, revision: circuit.revision } })
+      return
+    }
+    if (key === 'upload') return void this.upload(profile.tracks[n])
+    if (key === 'forget') return void this.forget(n)
+    if (key === 'retry') return this.showLibrary()
     if (key === 'remove') {
       if (!confirm('Remove ' + profile.tracks[n].name + ' from this device?')) return
-      profile.tracks.splice(n, 1)
-      if (n === this.slot) {
-        this.slot = -1
+      if (profile.tracks.splice(n, 1)[0] === this.entry) {
+        this.entry = undefined
         this.last = ''
-      } else if (n < this.slot) this.slot--
+      }
       save()
       this.panel()
       this.showLibrary()
@@ -941,15 +1024,8 @@ export class Forge {
     if (key === 'export' || key === 'save') {
       const problem = inspectTrack(t)
       if (problem) return toast(problem)
-      if (key === 'save') {
-        if (this.slot < 0 || profile.tracks[this.slot].name !== t.name) this.slot = profile.tracks.length
-        profile.tracks[this.slot] = structuredClone(t)
-        if (save()) {
-          this.last = JSON.stringify(t)
-          this.status()
-          toast('Circuit saved · Available in Custom Race')
-        }
-      } else {
+      if (key === 'save') this.saveCircuit()
+      else {
         const a = document.createElement('a')
         a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }))
         a.download = t.name.replace(/[^\w-]/g, '_') + '.json'

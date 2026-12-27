@@ -14,7 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('login.create'));
         $middleware->redirectUsersTo(fn () => route('game.index'));
-        $middleware->trimStrings(except: ['progress.bests.*.track']);
+        $middleware->trimStrings(except: ['progress.bests.*.track', 'track.name']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

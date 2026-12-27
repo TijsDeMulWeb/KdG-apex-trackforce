@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\CircuitsController;
 use App\Http\Controllers\DriverProfilesController;
 use App\Http\Controllers\RegistrationsController;
 use App\Http\Controllers\SessionsController;
+use App\Models\Circuit;
 use App\Models\DriverProfile;
 use Illuminate\Support\Facades\Route;
 
@@ -20,4 +22,10 @@ Route::post('logout', [SessionsController::class, 'destroy'])->middleware('auth'
 Route::middleware('auth')->group(function () {
     Route::get('driver-profile', [DriverProfilesController::class, 'show'])->can('view', DriverProfile::class)->name('driverProfile.show');
     Route::put('driver-profile', [DriverProfilesController::class, 'update'])->name('driverProfile.update');
+
+    Route::get('circuits', [CircuitsController::class, 'index'])->can('viewAny', Circuit::class)->name('circuits.index');
+    Route::post('circuits', [CircuitsController::class, 'store'])->name('circuits.store');
+    Route::get('circuits/{circuit}', [CircuitsController::class, 'show'])->can('view', 'circuit')->name('circuits.show');
+    Route::put('circuits/{circuit}', [CircuitsController::class, 'update'])->name('circuits.update');
+    Route::delete('circuits/{circuit}', [CircuitsController::class, 'destroy'])->can('delete', 'circuit')->name('circuits.destroy');
 });

@@ -21,7 +21,17 @@ In the web edition, the driver button in the top left opens sign in and registra
 
 A signed in driver's credits, XP, career results, lap records, selected car and garage (paint, wheels, upgrades and damage) are saved to the account and restored on any browser. When the account has no save yet, you can copy that browser's guest progress or start fresh.
 
-Graphics, audio, camera, units and Trackforge circuits are not synced. Each account keeps its own set in the browser, which starts as a copy of the guest's. Circuits saved while signed in do not show up for the guest or another account.
+Graphics, audio, camera and units are not synced. Each account keeps its own set in the browser.
+
+### Circuits
+
+While signed in, **Save** in Trackforge stores the circuit in your account. You can then open, edit and race it on any device from **Library** or Custom Race. Saving under a new name makes a copy. Other accounts cannot see your circuits.
+
+Nothing is uploaded on its own. Circuits drawn as a guest stay listed under **On this device only** until you upload them or open one and press **Save**. The guest's own list is never changed.
+
+A circuit leaves that list only after the account has confirmed it. If saving fails, or the circuit changed on another device in the meantime, your version stays there. For a changed circuit, rename yours and save to keep both. Deleting a circuit from your account removes it on every device.
+
+The server applies the same circuit checks and limits as the editor.
 
 Changes are saved in the browser first and sent to the account a moment later. A notice at the top shows pending and failed writes, and failed writes are retried. If the account changed on another device in the meantime, you choose between this device's progress and the cloud save.
 
@@ -29,16 +39,16 @@ After pulling an update, run `php artisan migrate` to create new tables.
 
 ## Driving
 
-| Action | Keyboard | Standard gamepad |
-| --- | --- | --- |
-| Accelerate | W or ↑ | RT |
-| Brake, then hold for reverse | S or ↓ | LT |
-| Steer | A / D or ← / → | Left stick or D-pad |
-| Handbrake | Space | A |
-| Nitro while accelerating | Either Shift | B |
-| Change camera | C | X |
-| Recover on track | R | Y |
-| Pause | Esc or P | Start |
+| Action                       | Keyboard       | Standard gamepad    |
+| ---------------------------- | -------------- | ------------------- |
+| Accelerate                   | W or ↑         | RT                  |
+| Brake, then hold for reverse | S or ↓         | LT                  |
+| Steer                        | A / D or ← / → | Left stick or D-pad |
+| Handbrake                    | Space          | A                   |
+| Nitro while accelerating     | Either Shift   | B                   |
+| Change camera                | C              | X                   |
+| Recover on track             | R              | Y                   |
+| Pause                        | Esc or P       | Start               |
 
 Use the arrows and Enter to navigate the main menu. On touchscreens, the driving controls appear along the bottom. For the editor, a mouse and keyboard are recommended.
 
@@ -73,15 +83,15 @@ The finish screen lists every lap time, your previous best, the credits and XP e
 
 Open **Garage → Upgrades** to see how each purchase changes the car. Select a row to install the next of three stages. Prices are in race credits. Each car has its own parts and damage. When you open your existing save, the previous performance kit becomes an engine upgrade of the same stage.
 
-| Part | Effect |
-| --- | --- |
-| Engine | More acceleration and a higher top speed |
-| Turbo | More thrust as speed builds and a higher top speed |
-| Tires | Higher traction limit, more cornering and braking grip |
-| Gearbox | Shorter shifts and improved launch |
-| Brakes | Stronger braking within the available tire grip |
-| Suspension | Quicker steering response and reduced body roll |
-| Nitro | An extra 1.5 seconds per stage, up to 8.5 seconds |
+| Part       | Effect                                                 |
+| ---------- | ------------------------------------------------------ |
+| Engine     | More acceleration and a higher top speed               |
+| Turbo      | More thrust as speed builds and a higher top speed     |
+| Tires      | Higher traction limit, more cornering and braking grip |
+| Gearbox    | Shorter shifts and improved launch                     |
+| Brakes     | Stronger braking within the available tire grip        |
+| Suspension | Quicker steering response and reduced body roll        |
+| Nitro      | An extra 1.5 seconds per stage, up to 8.5 seconds      |
 
 Garage figures assume dry pavement and a healthy car. High power can exceed the grip of standard tires, especially on wet roads.
 
@@ -102,18 +112,19 @@ At **85% bodywork damage** or **70% damage to any mechanical component**, the ca
    - **Split left** and **Split right** add a bend that widens into two lanes with barriers between them. The preview shows the tight inside lane in yellow and the wider outside lane in blue. Take either lane. Both rejoin after the bend and count toward the same lap. Placement is blocked if an object or checkpoint is in the way, or if the barriers would push the circuit over 350 objects. Undo removes the road and barriers together. Once placed, the barriers are ordinary objects and stay where they are if you move the road nodes.
 
    Placement is also blocked when a piece has too little room, leaves the map or would reach node 1 too steeply. The 10 m rule applies when you place pieces, not when you draw or move nodes.
+
 4. Select **Move** and drag the white markers. Select a node to adjust the outgoing section, its corner shape, elevation and width. **Set start & finish** moves the timed line and grid. The start marker is green.
 5. **World** controls the environment, terrain, auto scenery, time, weather, surface, barriers and default width. **Objects** adds props and timing gates. Checkpoints follow the road when you drag a node or change elevation. Use Rotate or Scale and drag horizontally. You can also use the property sliders.
 6. Scroll to zoom around the cursor, right-drag to pan and Shift-drag to orbit. The toolbar also has zoom buttons. Press F to fit the course or G to toggle the five-metre grid. Use Ctrl+Z and Ctrl+Y for undo and redo, Ctrl+D to duplicate and Delete to remove.
 7. Follow the validation message at the bottom. For a bridge crossing, raise one route by at least five metres and allow room for the approaches. For a vertical loop, choose two level nodes at least 240 m apart. Try **Library → Orbit Raceway**, press **Test drive**, and hold the accelerator through the loop.
-8. Press **Esc → Return to Trackforge** during testing. The layout and edit history are preserved. Save with Ctrl+S or **Save**. Saved circuits appear in Custom Race.
-9. Use **Library → Export JSON** to share a track. The recipient can **Import JSON** and then **Save**. Driver progress and circuits are kept in the current browser profile. Moving the HTML file or clearing browser data can change access to those saves. Keep JSON backups of your circuits.
+8. Press **Esc → Return to Trackforge** during testing. The layout and edit history are preserved. Save with Ctrl+S or **Save**. Saved circuits appear in Custom Race. Signed in players save to their [account](#circuits).
+9. Use **Library → Export JSON** to share a track. The recipient can **Import JSON** and then **Save**. Guest progress and circuits are kept in the current browser profile. Moving the HTML file or clearing browser data can change access to those saves. Keep JSON backups of your circuits.
 
 ## Build and verify
 
 Use Node.js with npm. From this folder, run `npm ci`, then `npm run build`. It writes the web assets to `public/build` and the standalone game to `dist/index.html`. The standalone file embeds the four GLBs from `public/models` and third-party license notices. You can distribute the HTML by itself.
 
-- `./vendor/bin/pest` covers the Laravel routes, accounts and cloud saves.
+- `./vendor/bin/pest` covers the Laravel routes, accounts, cloud saves and circuits. `tests/fixtures/circuits.json` keeps the server's circuit checks and the game's in agreement: change `src/save.ts` or `src/course.ts` together with `app/Circuits`.
 - `npm test` covers driving, drifting, upgrades, nitro, damage and repair, lane choice through split bends, profile migration, cloud sync, the Blender meshes, circuit editing, timing, validation and JSON round trips. It also plays seeded Track Wars drafts of 20 pieces and has a computer driver finish every resulting circuit.
 - `npm run test:browser` runs the built game in Chrome with Playwright. It includes a complete career race using the HUD and simulated controller input, a three-lap Time Trial with sector splits, an editor round trip, a barrier crash followed by repairs, simultaneous touch controls and a five-round Track Wars match. Set `WARS_FULL=1` to drive every lap of that match instead of only the first round.
 - `node tests/render.mjs` exercises the loop and the full race grid in rain, samples animation-frame timing and captures local diagnostics. Browser tests use the installed Chrome channel by default. Without Chrome, run `npx playwright install chromium` and set `CHROME_CHANNEL=chromium`. Set `APEX_URL=http://kdg-apex-trackforce.test` to run `node tests/browser.mjs` against Herd.
@@ -127,4 +138,3 @@ Run Blender in background mode with `--python art/cars.py` or `--python art/worl
 ## Scope
 
 This is a browser game for one driver at a time. Track Wars passes the controls around on one device. Its handling model combines tire forces, grip limits, weight transfer, suspension, collisions and steering assistance at 120 Hz. Vertical loops use a constrained road model with gravity and recovery on loss of contact. Damaged parts deform in the vehicle mesh. The wheels stay attached and the collision hull keeps its original size. The engine, nitro, ambience and music use Web Audio synthesis. Track validation checks the data and common layout problems. It cannot guarantee that AI cars can finish a course blocked by player-placed props. AI cars stay in the lane they are in when a split begins and do not choose one strategically.
-

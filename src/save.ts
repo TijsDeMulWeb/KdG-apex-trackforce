@@ -123,6 +123,8 @@ export function readTrack(json: string): Track {
   }
   const error = inspectTrack(track)
   if (error) throw Error(error)
+  // A shared file must not point a save at somebody's account circuit.
+  delete track.cloud
   return track
 }
 const base = {

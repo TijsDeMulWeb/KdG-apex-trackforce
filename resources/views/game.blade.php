@@ -57,6 +57,8 @@
         data-name="{{ auth()->user()->name }}"
         data-load-url="{{ route('driverProfile.show') }}"
         data-save-url="{{ route('driverProfile.update') }}"
+        data-circuits-url="{{ route('circuits.index') }}"
+        data-circuit-url="{{ route('circuits.show', ['circuit' => '__id__']) }}"
         data-csrf="{{ csrf_token() }}"
         hidden
       ></div>

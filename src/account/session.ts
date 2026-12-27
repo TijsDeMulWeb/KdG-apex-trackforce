@@ -6,6 +6,8 @@ export const session = node && {
   name: node.dataset.name,
   loadUrl: node.dataset.loadUrl,
   saveUrl: node.dataset.saveUrl,
+  circuitsUrl: node.dataset.circuitsUrl,
+  circuitUrl: node.dataset.circuitUrl,
   csrf: node.dataset.csrf,
   loginUrl: node.dataset.loginUrl,
   registerUrl: node.dataset.registerUrl,

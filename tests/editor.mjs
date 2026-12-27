@@ -285,7 +285,8 @@ try {
   assert.deepEqual(exported, loop)
   await act('dismiss')
   await act('new')
-  await importTrack(exported)
+  // A shared file must not carry a link to an account circuit.
+  await importTrack({ ...exported, cloud: { id: 1, revision: 1 } })
   assert.match(await status(), /Ready to drive/)
   await act('save')
   assert.deepEqual(await newest(), loop, 'A loop survives export and import')

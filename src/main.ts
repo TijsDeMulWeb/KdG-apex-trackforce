@@ -3,6 +3,7 @@ import { choosing } from './account/dialog'
 import { askWhenIdle, openProgress } from './account/progress'
 import { Engine } from './engine'
 import { Forge } from './forge'
+import { account as cloud } from './forge/cloudLibrary'
 import { Input } from './input'
 import { Race, type EventSpec } from './race'
 import { Menu } from './menu'
@@ -35,7 +36,7 @@ async function start() {
   const driving = () => !!race && !race.paused && !race.done
   const locked = () => busy || !!race?.paused || !!race?.done
   askWhenIdle(() => !busy && !race && !forge.active && !trackWars.active)
-  await engine.load()
+  await Promise.all([engine.load(), cloud?.refresh()])
   homeMenu(0)
   engine.render(0)
   ready()

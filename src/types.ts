@@ -23,6 +23,8 @@ export type Track = {
   points: Point[]
   props: Prop[]
   start: number
+  /** Set on a device copy that is meant for the account and has not arrived there yet. */
+  cloud?: { id?: number; revision?: number }
 }
 export const cars = [
   { name: 'Veloce R', category: 'Supercar', top: 318, accel: 3.1, grip: 1.04 },
