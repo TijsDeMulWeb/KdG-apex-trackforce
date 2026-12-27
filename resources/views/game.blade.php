@@ -75,7 +75,8 @@
     @else
       <div
         id="session"
-        data-login-url="{{ route('login.create') }}"
+        data-login-url="{{ route('launcher.redirect') }}"
+        data-email-login-url="{{ route('login.create') }}"
         data-register-url="{{ route('register.create') }}"
         data-community-url="{{ route('community.index') }}"
         hidden

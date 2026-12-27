@@ -35,6 +35,13 @@ return [
         ],
     ],
 
+    'launcher' => [
+        'url' => env('LAUNCHER_URL'),
+        'client_id' => env('LAUNCHER_CLIENT_ID'),
+        'client_secret' => null,
+        'redirect' => env('LAUNCHER_REDIRECT_URI'),
+    ],
+
     'lap_verifier' => [
         'node' => env('NODE_BINARY', 'node'),
         'timeout' => 20,

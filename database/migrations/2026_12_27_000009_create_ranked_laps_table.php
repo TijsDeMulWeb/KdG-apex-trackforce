@@ -17,7 +17,7 @@ return new class extends Migration
             $table->timestamp('achieved_at');
 
             $table->unique(['circuit_publication_id', 'revision', 'user_id']);
-            $table->index(['circuit_publication_id', 'revision', 'ticks', 'achieved_at']);
+            $table->index(['circuit_publication_id', 'revision', 'ticks', 'achieved_at'], 'ranked_laps_leaderboard_index');
         });
     }
 };

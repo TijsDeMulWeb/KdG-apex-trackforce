@@ -120,6 +120,7 @@ it('keeps signed in players away from the guest forms', function (string $route)
 
 it('hands the game the links that match the session', function () {
     get(route('game.index'))
+        ->assertSee(route('launcher.redirect'))
         ->assertSee(route('login.create'))
         ->assertSee(route('register.create'))
         ->assertDontSee(route('logout.destroy'))

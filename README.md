@@ -4,20 +4,22 @@ Open **[dist/index.html](dist/index.html)** in a WebGL 2 browser. The standalone
 
 ## Web edition
 
-The same game runs as a Laravel 13 application. It needs [Herd](https://herd.laravel.com) with PHP 8.5, plus Node.js. From this folder:
+The same game runs as a Laravel 13 application. It needs [Herd](https://herd.laravel.com) with PHP 8.5, plus Node.js and MySQL. Create a MySQL database named `kdg_apex_trackforce` and configure the credentials in `.env` before running setup.
 
 ```bash
 herd link kdg-apex-trackforce
+cp -n .env.example .env
+# Check the MySQL credentials in .env
 composer setup
 ```
 
-Then open http://kdg-apex-trackforce.test. `composer setup` installs dependencies, creates `.env` and the SQLite database, and builds both editions. For development, run `npm run dev` and keep using the same address.
+Then open http://kdg-apex-trackforce.test. `composer setup` installs dependencies, migrates the MySQL database, and builds both editions. For development, run `npm run dev` and keep using the same address.
 
 The web edition and the standalone file have different origins, so each keeps its own progress and circuits. Moving between them, or between the dev server and another host name, does not carry saves over. Use **Library → Export JSON** to move circuits.
 
 ## Accounts
 
-In the web edition, the driver button in the top left opens sign in and registration. Accounts are optional and the standalone file has none. Guest progress stays in the browser, and playing while signed in never changes it.
+In the web edition, the driver button in the top left opens sign in and registration. Launcher sign-in uses the player ID and keeps email accounts separate. Register the exact `APP_URL` followed by `/auth/callback` in the Launcher. Accounts are optional and the standalone file has none. Guest progress stays in the browser, and playing while signed in never changes it.
 
 A signed in driver's credits, XP, career results, lap records, selected car and garage (paint, wheels, upgrades and damage) are saved to the account and restored on any browser. When the account has no save yet, you can copy that browser's guest progress or start fresh.
 
