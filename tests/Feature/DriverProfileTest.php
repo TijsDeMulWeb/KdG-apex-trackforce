@@ -4,6 +4,7 @@ use App\Models\DriverProfile;
 use App\Models\PersonalBest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -212,4 +213,90 @@ it('keeps the old save when a write fails halfway', function () {
 
     expect(stored($user)['revision'])->toBe(1)
         ->and(stored($user)['progress'])->toEqual(progress());
+});
+
+function launcherDriver(): User
+{
+    config(['services.launcher.url' => 'https://launcher.test', 'services.launcher.client_id' => 'apex']);
+    $user = User::factory()->create(['launcher_id' => 'player', 'launcher_token' => 'access', 'launcher_refresh_token' => 'refresh']);
+    actingAs($user);
+
+    return $user;
+}
+
+it('syncs twelve profile badges once and caps each goal independently', function () {
+    Http::fake();
+    $user = launcherDriver();
+    $car = garageCar();
+    $car['parts'] = array_fill_keys(array_keys($car['parts']), 3);
+    $save = progress([
+        'xp' => 9500,
+        'cars' => [$car, garageCar(), garageCar()],
+        'career' => [1, 1, 1, 1, 1],
+        'bests' => [...progress()['bests'], ['track' => 'Canyon', 'time' => 42]],
+    ]);
+    write($user, 0, $save)->assertOk();
+    write($user, 1, $save)->assertOk();
+    stored($user);
+
+    $expected = [
+        'record' => 1, 'triple-threat' => 3, 'podium' => 1, 'win' => 1,
+        'hat-trick' => 3, 'champion' => 5, 'night-shift' => 1, 'on-the-pace' => 2000,
+        'veteran' => 9000, 'first-mod' => 1, 'full-boost' => 3, 'fully-loaded' => 7,
+    ];
+
+    Http::assertSentCount(count($expected));
+    foreach ($expected as $key => $value) {
+        Http::assertSent(fn ($request) => $request->method() === 'PUT'
+            && $request->url() === "https://launcher.test/api/badges/{$key}"
+            && $request->hasHeader('Authorization', 'Bearer access')
+            && $request->data() === ['progress' => $value]);
+    }
+});
+
+it('counts maxed parts on one car and ignores stale or lower progress', function () {
+    Http::fake();
+    $user = launcherDriver();
+    $save = progress([
+        'xp' => 0, 'bests' => [], 'career' => [0, 0, 0, 0, 4],
+        'cars' => [
+            garageCar(['parts' => ['engine' => 3, 'turbo' => 3]]),
+            garageCar(['parts' => ['nitro' => 3]]),
+            garageCar(),
+        ],
+    ]);
+    write($user, 0, $save)->assertOk();
+    write($user, 0, progress())->assertConflict();
+    write($user, 1, [...$save, 'cars' => [garageCar(), garageCar(), garageCar()]])->assertOk();
+    Http::assertSentCount(3);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/fully-loaded') && $request['progress'] === 2);
+});
+
+it('refreshes the bearer token and retries the same badge after expiry', function () {
+    $user = launcherDriver();
+    Http::fake([
+        '*/oauth/token' => Http::response(['access_token' => 'new', 'refresh_token' => 'rotated']),
+        '*/api/badges/*' => Http::sequence()->pushStatus(401)->whenEmpty(Http::response()),
+    ]);
+    write($user, 0, progress())->assertOk();
+    Http::assertSent(fn ($request) => $request->url() === 'https://launcher.test/oauth/token'
+        && $request['grant_type'] === 'refresh_token' && $request['refresh_token'] === 'refresh'
+        && $request['client_id'] === 'apex');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/record')
+        && $request->hasHeader('Authorization', 'Bearer new'));
+    expect($user->fresh()->launcher_refresh_token)->toBe('rotated');
+});
+
+it('retries failed progress on load without breaking saves or syncing email users', function () {
+    Http::fake(['*' => Http::sequence()->pushStatus(503)->whenEmpty(Http::response())]);
+    $email = User::factory()->create();
+    actingAs($email);
+    write($email, 0, progress())->assertOk();
+    Http::assertNothingSent();
+
+    $user = launcherDriver();
+    write($user, 0, progress())->assertOk();
+    Http::assertSentCount(1);
+    expect(stored($user)['revision'])->toBe(1);
+    expect(Http::recorded(fn ($request) => str_ends_with($request->url(), '/record')))->toHaveCount(2);
 });
