@@ -10,19 +10,11 @@ import { btn, icon, page, ui, row, select, range, homeMenu, account, $, type Ico
 import { profilePanel } from './profile/panel'
 import { careerEvents } from './profile/summary'
 import { account as cloud } from './forge/cloudLibrary'
+import { careerSpec, difficulty, laps, quickRace } from './home/nextEvent'
 import { logout, register, session, signIn } from './account/session'
 import './menu.css'
 
-const difficulty = { 0: 'Club', 1: 'Pro', 2: 'Elite' }
 const numbered = (arr: string[]) => Object.fromEntries(arr.map((name, i) => [i, name]))
-const config = (i: number): EventSpec => ({
-  track: tracks[i],
-  mode: 'Career',
-  laps: [1, 1, 2, 2, 3][i],
-  opponents: i + 2,
-  difficulty: [0, 0, 1, 1, 2][i],
-  round: i,
-})
 const strip = (id: string, title: string, subtitle: string, ico: Icon, active = false) => `
   <button data-action="${id}" class="choice ${active ? 'lead' : ''}">
     ${icon(ico)}<div><h3>${title}</h3><span>${subtitle}</span></div>${icon('ChevronRight')}
@@ -83,8 +75,9 @@ export class Menu {
     homeMenu(this.current)
   }
   highlight(i: number) {
-    this.current = mod(i, 6)
-    ui.querySelectorAll('.mode').forEach((el, j) => el.classList.toggle('current', j === this.current))
+    const items = ui.querySelectorAll('[data-nav]')
+    this.current = mod(i, items.length)
+    items.forEach((el, j) => el.classList.toggle('current', j === this.current))
   }
   private driver() {
     this.view = 'driver'
@@ -142,8 +135,10 @@ export class Menu {
         this.changeCar(car)
         this.home()
       }
-    } else if (id === 'quick')
-      this.launch({ mode: 'Quick race', track: tracks[0], opponents: 3, difficulty: 0, laps: 1 })
+    } else if (id === 'quick') this.launch(quickRace())
+    else if (id === 'trial' && this.view === 'home' && critical(profile.damage[profile.car]))
+      // The setup screen would only delay the repairs this car needs before any start.
+      this.launch({ mode: 'Time trial', track: tracks[0], laps: 3, opponents: 0, difficulty: 0 })
     else if (['custom', 'trial', 'free'].includes(id)) {
       this.selection = id === 'custom' ? 'Custom race' : id === 'trial' ? 'Time trial' : 'Free drive'
       this.route = 0
@@ -165,7 +160,7 @@ export class Menu {
         difficulty: this.difficulty,
       })
     } else if (id.startsWith('event-')) {
-      if (!a || profile.career[a - 1] === 1) this.launch(config(a))
+      if (!a || profile.career[a - 1] === 1) this.launch(careerSpec(a))
     } else if ((id.startsWith('paint-') || id.startsWith('rim-')) && unlocked(this.displayed)) {
       const data = id.startsWith('rim') ? profile.wheels : profile.colors
       data[this.displayed] = a
@@ -269,11 +264,11 @@ export class Menu {
       `<small>Championship &nbsp; / &nbsp; ${profile.career.filter((v) => v === 1).length} of 5 victories</small>
       ${careerEvents
         .map((name, i) => {
-          const c = config(i),
+          const c = careerSpec(i),
             open = !i || profile.career[i - 1] === 1,
             win = profile.career[i] === 1
           return `<button data-action="event-${i}" class="choice ${open && !win ? 'lead' : ''}" ${open ? '' : 'disabled'}>
-        <b>${pad(i + 1)}</b><div><h3>${name}</h3><span>${c.track.name} · ${c.laps} lap${c.laps === 1 ? '' : 's'} · ${difficulty[c.difficulty as 0 | 1 | 2]}</span></div>
+        <b>${pad(i + 1)}</b><div><h3>${name}</h3><span>${c.track.name} · ${laps(c.laps)} · ${difficulty[c.difficulty as 0 | 1 | 2]}</span></div>
         ${icon(win ? 'Trophy' : open ? 'ChevronRight' : 'Lock')}</button>`
         })
         .join('')}

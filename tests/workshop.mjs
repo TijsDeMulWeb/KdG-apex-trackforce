@@ -382,7 +382,7 @@ try {
   }
   for (const [name, device] of Object.entries(devices)) {
     await garageSave()
-    for (let i = 0; i < 3; i++) await device.down()
+    for (let i = 0; i < 4; i++) await device.down()
     await device.select()
     await page.locator('.garage').waitFor()
     await walk('car-0', device.down)

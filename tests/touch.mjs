@@ -38,6 +38,53 @@ const snap = (name) => page.screenshot({ path: '.test/' + name + '.jpg', quality
 try {
   await page.goto(pathToFileURL(resolve('dist/index.html')).href)
   await ready()
+  await act('quick')
+  await ready()
+  await act('pause')
+  await act('exit')
+  await act('wars')
+  await page.locator('.home').waitFor({ state: 'detached' })
+  await page.reload()
+  await ready()
+  // Every home action stays on screen and on top, in both orientations and on a small phone.
+  for (const [width, height] of [
+    [844, 390],
+    [390, 844],
+    [360, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const blocked = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.home button'))
+        .filter((n) => {
+          const box = n.getBoundingClientRect()
+          const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          const inside = box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+          return !inside || !n.contains(top)
+        })
+        .map((n) => n.dataset.action)
+    )
+    assert.deepEqual(blocked, [], width + 'x' + height)
+  }
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('apex-trackforge-v1')) ?? {}
+    saved.damage = [{ engine: 0.9 }]
+    saved.career = [1, 1, 1, 1, 1]
+    window.name = JSON.stringify(saved)
+  })
+  await page.addInitScript(() => {
+    if (!window.name) return
+    localStorage.setItem('apex-trackforge-v1', window.name)
+    window.name = ''
+  })
+  await page.reload()
+  await ready()
+  await act('trial')
+  await page.locator('.garage .health.urgent').waitFor()
+  assert.equal(await page.locator('[data-action=repair-all]').count(), 1)
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await ready()
   await act('play')
   await act('free')
   await act('launch')

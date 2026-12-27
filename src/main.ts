@@ -100,6 +100,7 @@ async function start() {
       profile.mute = !profile.mute
       save()
       $('.account').outerHTML = account()
+      if (!race && !forge.active && menu.view === 'home') menu.highlight(menu.current)
       return
     }
     if (race) {
@@ -133,7 +134,7 @@ async function start() {
         ;(document.activeElement as HTMLElement)?.blur()
         menu.highlight(menu.current + (id === 'up' ? -1 : 1))
         sound.play('hover')
-      } else if (id === 'select') $('.mode.current').click()
+      } else if (id === 'select') $('.home [data-nav].current').click()
       else if (id === 'left' || id === 'right') action(id === 'left' ? 'prev' : 'next')
       return
     }
@@ -185,7 +186,8 @@ async function start() {
   ui.addEventListener('pointerover', (ev) => {
     const n = (ev.target as Element).closest('button')
     if (!n || n.contains(ev.relatedTarget as Node | null)) return
-    if (n.classList.contains('mode')) menu.highlight(Array.from(n.parentElement!.children).indexOf(n))
+    if (n.matches('.home [data-nav]'))
+      menu.highlight(Array.from(ui.querySelectorAll('[data-nav]')).indexOf(n))
     if (!race) sound.play('hover')
   })
   document.addEventListener('pointerdown', () => sound.unlock(), { capture: true })
