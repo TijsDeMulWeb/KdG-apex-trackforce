@@ -48,7 +48,7 @@ Hold **Shift + W** or **B + RT** on a straight to use nitro. The blue **N₂O** 
 
 - **Play** includes Quick Race, three-lap Time Trial and unlimited Free Drive.
 - **Career** has five events. Win Summit Sprint to unlock the Vortex RS. Each first-place finish opens the next race.
-- **Garage** lets you drag to rotate the car, paint the body and rims, install upgrades and repair damage. Browsing an unlocked car selects it.
+- **Garage** lets you drag to rotate the car, paint the body and rims, install upgrades and repair damage. Browsing only previews a car and compares it with your selected one. Press **Select car** to race it. Paint, upgrades and repairs apply to the car on screen, and locked cars cannot be changed.
 - **Custom Race** lets you choose any built-in or saved circuit, up to seven rivals, difficulty, weather, lighting and laps.
 - **Settings** includes graphics quality, driver name, units, camera, audio and an optional 12-minute day and night cycle.
 

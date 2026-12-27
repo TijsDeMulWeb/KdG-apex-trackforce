@@ -66,8 +66,62 @@ try {
   await snap('touch-portrait')
   await act('pause')
   await act('exit')
+
   assert.deepEqual(errors, [])
   console.log('Touch boost, multi-touch drift, release and portrait layout passed')
+
+  const car = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex-trackforge-v1'))?.car ?? 0)
+  const reachable = async () => {
+    for (const el of await page.locator('.pane button:enabled').all()) {
+      await el.scrollIntoViewIfNeeded()
+      const hit = await el.evaluate((n) => {
+        const box = n.getBoundingClientRect()
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return { action: n.dataset.action, ok: n.contains(top), height: box.height }
+      })
+      assert.ok(hit.ok && hit.height >= 26, JSON.stringify(hit))
+    }
+    assert.ok(await page.locator('.pane').evaluate((n) => n.scrollWidth <= n.clientWidth))
+    await page.locator('.pane').evaluate((n) => (n.scrollTop = 0))
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await act('garage')
+  await act('car-1')
+  assert.equal(await page.locator('.garselect h2').textContent(), 'Strada GT')
+  assert.equal(await car(), 0)
+  await reachable()
+  for (const chip of await page.locator('.carpick button').all())
+    assert.ok((await chip.boundingBox()).height >= 40)
+  await page.waitForTimeout(400)
+  await snap('garage-narrow')
+  const model = () => page.screenshot({ clip: { x: 40, y: 150, width: 310, height: 200 } })
+  const before = await model()
+  const swipe = (type, x) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ x, y: 260, id: 0 }] })
+  await swipe('touchStart', 300)
+  for (const x of [260, 200, 140, 90]) await swipe('touchMove', x)
+  await swipe('touchEnd', null)
+  await page.waitForTimeout(300)
+  assert.ok(!before.equals(await model()), 'a swipe rotates the car')
+  assert.equal(await car(), 0)
+  await act('select-car')
+  assert.equal(await car(), 1)
+  await act('car-2')
+  await reachable()
+  await snap('garage-narrow-locked')
+  await act('car-1')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForTimeout(300)
+  await reachable()
+  await act('car-0')
+  await reachable()
+  await snap('garage-landscape')
+  // Leave this page as the driving test did, so the garage is not rendering during the trial.
+  await page.emulateMedia({ reducedMotion: null })
+  await act('home')
+  assert.deepEqual(errors, [])
+  console.log('Touch garage preview, selection, rotation and narrow layout passed')
 
   const trial = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true })
   trial.on('pageerror', (e) => errors.push(String(e)))

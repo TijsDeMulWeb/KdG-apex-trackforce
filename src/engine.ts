@@ -12,6 +12,8 @@ import { Effects } from './fx'
 import { Lens } from './lens'
 
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
+const reducedMotion =
+  typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-reduced-motion: reduce)')
 export function dispose(group: T.Object3D) {
   group.traverse((o) => {
     if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points) {
@@ -287,7 +289,8 @@ export class Engine {
     const garage = this.mode === 'garage',
       aspect = innerWidth / innerHeight,
       small = aspect < 1.17
-    const a = this.orbit + Math.sin(this.clock * 0.16) * 0.027
+    const sway = garage && reducedMotion?.matches ? 0 : Math.sin(this.clock * 0.16) * 0.027
+    const a = this.orbit + sway
     const radius = garage ? 7.95 : 7.24
     const cam = this.camera,
       sw = innerWidth,
